@@ -1,0 +1,9 @@
+go version go1.27.4 darwin/arm64
+Docker Engine 29.5.2 (linux/arm64)
+Docker resources: 3 CPU / 4094160896 B
+NEGATIVE CONTROL: ignoring rows affected, failure expected
+PostgreSQL 17.12, 50 HTTP clients, 8 DB connections per pool, 1000 requests per round
+round  201  409  other  rows  winner_matches_db  peak_handlers
+    1 1000    0      0     1              false             50
+FAIL: API confirmations and the reservation ledger must agree on exactly one buyer
+exit status 1
