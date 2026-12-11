@@ -75,7 +75,7 @@ func main() {
 			switch {
 			case err != nil:
 				w.WriteHeader(http.StatusInternalServerError)
-			case !*ignoreRows && tag.RowsAffected() == 0:
+			case tag.RowsAffected() < 0:
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, "seat_taken")
 			default:
