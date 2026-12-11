@@ -20,3 +20,13 @@ credentials*
 .idea/
 .vscode/
 /research/last-seat/ticket-experiment
+/web/node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+/.cache/
+**/.terraform/
+*.tfstate*
+*.tfplan
+*.retry
+*.local
