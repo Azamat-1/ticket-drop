@@ -1,0 +1,21 @@
+REPOSITORY       TAG                IMAGE ID                                                                  CREATED                  SIZE
+ticketdrop-api   sha-50f7bb2e5402   sha256:ebf1a4ed5b1228f637cd7a9510b3ac6f489c3459a0275e8df2d182ec9688312f   Less than a second ago   18.1MB
+bytes=4757924 revision=50f7bb2e5402d05e55d7e64868c33158e2447f3d user=65532:65532
+Untagged: ticketdrop-api:transfer-25828
+Loaded image: ticketdrop-api:transfer-25828
+Untagged: ticketdrop-api:transfer-25828
+PASS docker save/load ticketdrop-api:sha-50f7bb2e5402
+REPOSITORY           TAG                IMAGE ID                                                                  CREATED              SIZE
+ticketdrop-gateway   sha-50f7bb2e5402   sha256:e156aa2e8484fdde2b618dc4260c365af7d0d5afc078fc04d2a8dc6e33db6058   About a minute ago   14.5MB
+bytes=4299091 revision=50f7bb2e5402d05e55d7e64868c33158e2447f3d user=65532:65532
+Untagged: ticketdrop-gateway:transfer-25828
+Loaded image: ticketdrop-gateway:transfer-25828
+Untagged: ticketdrop-gateway:transfer-25828
+PASS docker save/load ticketdrop-gateway:sha-50f7bb2e5402
+{
+  "revision": "50f7bb2e5402d05e55d7e64868c33158e2447f3d",
+  "status": "ok",
+  "version": "sha-50f7bb2e5402"
+}
+true
+PASS version, revision and all seats in fresh deployment

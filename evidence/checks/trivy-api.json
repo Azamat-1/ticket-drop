@@ -1,0 +1,14 @@
+{
+  "version": "0.76.2",
+  "created": "2026-12-12T03:14:48.627311+03:00",
+  "artifact": "ticketdrop-api:dev",
+  "id": "sha256:0e74f2a24e49c559f9ea550222358454f515d0226f524879815bec8d20c71dcf",
+  "targets": [
+    {
+      "Target": "app",
+      "Type": "gobinary",
+      "packages": 17,
+      "findings": []
+    }
+  ]
+}
