@@ -1,0 +1,150 @@
+name: Ticket Drop
+on:
+  push:
+    branches: [main, 'codex/platform']
+    tags: ['v*.*.*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  REVISION: ${{ github.sha }}
+jobs:
+  verify:
+    name: Build, test and stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Select version and check Go code
+        run: |
+          set -eo pipefail
+          version="sha-${GITHUB_SHA:0:12}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            version="$GITHUB_REF_NAME"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APP_IMAGE=ticketdrop-api:$version" >> "$GITHUB_ENV"
+          echo "GATEWAY_IMAGE=ticketdrop-gateway:$version" >> "$GITHUB_ENV"
+          mkdir -p dist
+          go mod verify
+          test -z "$(gofmt -l cmd internal)"
+          go vet ./... 2>&1 | tee dist/vet.txt
+          echo 'go vet ./... passed' >> dist/vet.txt
+      - name: Test transactions against PostgreSQL with race detection
+        run: |
+          set -eo pipefail
+          ./scripts/integration.sh | tee dist/tests.txt
+          cp coverage.out dist/
+      - name: Check UI and dependencies
+        working-directory: web
+        run: |
+          npm ci --no-audit
+          npm audit --audit-level=high
+          npm run build
+      - name: Verify Compose and monitoring rules
+        run: |
+          docker compose config -q
+          docker compose run --rm --no-deps --entrypoint /bin/promtool -w /etc/prometheus prometheus test rules rules.test.yml
+      - name: Build Linux binaries and images
+        run: |
+          for app in server gateway; do
+            CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$VERSION -X main.revision=$REVISION" -o "dist/$app" "./cmd/$app"
+          done
+          tar -C dist -czf "dist/ticketdrop-$VERSION-linux-amd64.tar.gz" server gateway
+          rm dist/server dist/gateway
+          docker compose build
+          docker image ls --filter reference='ticketdrop-*' | tee dist/images.txt
+      - name: Scan API dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.APP_IMAGE }}
+          version: v0.76.2
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          output: dist/trivy-api.txt
+      - name: Scan gateway dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.GATEWAY_IMAGE }}
+          version: v0.76.2
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          output: dist/trivy-gateway.txt
+      - name: Deploy to ephemeral staging and verify real REST calls
+        run: |
+          set -eo pipefail
+          docker compose up -d --no-build --wait --wait-timeout 120
+          ./scripts/smoke.sh | tee dist/smoke.txt
+          curl -fsS --retry 10 --retry-all-errors http://127.0.0.1:3000/api/health
+          curl -fsS http://127.0.0.1:8080/health | jq -e --arg rev "$REVISION" '.revision == $rev'
+      - name: Browser booking and QR verification
+        working-directory: web
+        run: CHROME_BIN="$(command -v google-chrome)" npm run test:e2e
+      - name: Reject a faulty canary, recover API and rehearse image rollback
+        run: |
+          set -eo pipefail
+          ./scripts/incident.sh | tee dist/incident.txt
+          ./scripts/drill.sh "$APP_IMAGE" 2>&1 | tee dist/rollback.txt
+      - name: Export portable images on release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          docker save "$APP_IMAGE" "$GATEWAY_IMAGE" | gzip > "dist/images-$VERSION-linux-amd64.tar.gz"
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+      - if: always()
+        run: docker compose ps -a && docker compose down -v
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ticketdrop-${{ github.sha }}
+          path: dist/
+          retention-days: 30
+  publish:
+    name: Release multi-arch containers
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and recheck images from GHCR
+        run: |
+          for component in api gateway; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
+            docker buildx build --platform linux/amd64,linux/arm64 --target "$component" \
+              --build-arg VERSION="$GITHUB_REF_NAME" --build-arg REVISION="$REVISION" \
+              --tag "$image:$GITHUB_REF_NAME" --tag "$image:sha-${REVISION:0:12}" --push .
+            docker pull "$image:$GITHUB_REF_NAME"
+            test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image:$GITHUB_REF_NAME")" = "$REVISION"
+          done
+          export APP_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-api:$GITHUB_REF_NAME"
+          export GATEWAY_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-gateway:$GITHUB_REF_NAME"
+          docker compose up --no-build --wait --wait-timeout 120 -d
+          ./scripts/smoke.sh

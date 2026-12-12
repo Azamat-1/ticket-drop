@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_PASSWORD: ${DRILL_PW:?ephemeral password}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+  api:
+    image: ${APP_IMAGE:?Specify a local API image}
+    read_only: true
+    cap_drop: [ALL]
+    environment:
+      DATABASE_URL: postgres://postgres:${DRILL_PW}@db:5432/postgres?sslmode=disable
+    depends_on:
+      db: {condition: service_healthy}
+    security_opt: ["no-new-privileges:true"]
+networks:
+  default:
+    internal: true
