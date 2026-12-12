@@ -46,7 +46,6 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
   const summary = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState('A1')
   const [conflict, setConflict] = useState(false)
-  const [tier, setTier] = useState(0)
 
   useEffect(() => {
     let stopped = false
@@ -108,7 +107,6 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
 
   function pick(seat: Seat) {
     if (pending || locked || seat.status !== 'free') return
-    setTier(0)
     setConflict(false)
     select(selected === seat.id ? '' : seat.id)
   }
@@ -121,11 +119,8 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
         <i />{overloaded ? 'Большой спрос' : error ? 'Нет связи' : hall ? 'Свободно ' + available.length + ' из 96' : 'Обновляем'}
       </span>
     </div>
-    <div className="legend" role="group" aria-label="Подсветить места по цене">
-      {tiers.map(value => <button key={value} data-price={value} onClick={() => setTier(value === tier ? 0 : value)}
-        aria-pressed={tier === value} title={'Подсветить места за ' + money(value)}>
-        <i />{money(value)}
-      </button>)}
+    <div className="legend" role="group" aria-label="Цены и обозначения мест">
+      {tiers.map(value => <span key={value} data-price={value}><i />{money(value)}</span>)}
       <span><i />Занято</span>
     </div>
     <div className="hall">
@@ -160,7 +155,7 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
             const label = position(id) + (free ? ', ' + money(seat.price) : seat ? ', занято' : ', загрузка')
             return <button key={id} id={'seat-' + id} tabIndex={cursor === id ? 0 : -1}
               title={label} aria-label={label} aria-pressed={active} aria-disabled={!free || locked || !!pending}
-              className={'seat' + (free && tier && seat.price !== tier && !active ? ' dim' : '')}
+              className="seat"
               data-price={free ? seat.price : undefined}
               onFocus={() => setCursor(id)} onKeyDown={e => navigate(e, id)}
               onClick={() => seat && pick(seat)}>

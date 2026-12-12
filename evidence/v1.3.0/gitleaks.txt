@@ -1,0 +1,7 @@
+gitleaks git --log-opts=--all (before commit)
+6:10PM INF 20 commits scanned.
+6:10PM INF scanned ~661969 bytes (661.97 KB) in 296ms
+6:10PM INF no leaks found
+gitleaks dir (working copy)
+6:10PM INF scanned ~2676615 bytes (2.68 MB) in 343ms
+6:10PM INF no leaks found

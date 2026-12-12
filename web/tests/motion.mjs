@@ -1,5 +1,6 @@
 // Motion preferences, keyboard navigation and the ops console. No real commands.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright'
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8080/')
@@ -10,6 +11,17 @@ const button = (p, name) => p.getByRole('button', { name })
 const motion = p => p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running')
   .map(a => a.animationName || a.transitionProperty))
 const fits = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+
+async function openBooking(page) {
+  const id = randomUUID()
+  await page.route('**/api/holds', route => route.fulfill({ status: 201, json: {
+    ...route.request().postDataJSON(), id, price: 6500, status: 'held',
+    expires_at: new Date(Date.now() + 180000).toISOString(),
+  } }))
+  await page.route('**/api/holds/' + id, route => route.fulfill({ status: 404, json: { code: 'hold_not_found' } }))
+  await button(page, 'Забронировать').click()
+  await page.getByRole('timer').waitFor()
+}
 
 try {
   const page = await browser.newPage({ reducedMotion: 'no-preference', viewport: { width: 1440, height: 900 } })
@@ -26,11 +38,11 @@ try {
   await page.waitForFunction(color => getComputedStyle(document.querySelector('.rig')).color !== color, neon)
   await page.locator('.seat[data-price]').first().click()
   assert.equal(await page.locator('.stage.chosen').count(), 1)
-  await button(page, 'Мои билеты').click()
+  await openBooking(page)
   await page.waitForFunction(() => !document.getAnimations().some(a =>
     a.playState === 'running' && a.effect.getTiming().iterations === Infinity))
   await page.keyboard.press('Escape')
-  await page.waitForFunction(() => document.activeElement?.classList.contains('wallet'))
+  await page.waitForFunction(() => document.activeElement?.matches('.summary .primary'))
   await button(page, 'Выключить анимацию').click()
   assert.deepEqual(await motion(page), [])
   await page.reload()
@@ -46,7 +58,8 @@ try {
   const reduce = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: 800 } })
   reduce.on('pageerror', error => errors.push(error.message))
   await reduce.goto(base.href)
-  await button(reduce, 'Мои билеты').click()
+  await reduce.locator('.seat[data-price]').first().click()
+  await openBooking(reduce)
   await reduce.getByRole('dialog').waitFor()
   assert.deepEqual(await motion(reduce), [])
   await fits(reduce)

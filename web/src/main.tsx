@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowRight, Ticket as TicketIcon } from 'lucide-react'
+import { Activity, ArrowRight } from 'lucide-react'
 import '@fontsource-variable/manrope'
 import '@fontsource/bebas-neue/latin-400.css'
 import './style.css'
-import { accessHold, byID, HttpError, message, money, newKey, position, readReservation, readTickets, request,
-  saveReservation, saveTickets, serverTime, shows, validTicket, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
+import { accessHold, byID, HttpError, message, money, newKey, position, readReservation,
+  saveReservation, serverTime, shows, validID, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
 import { MotionControl, StageLights } from './Motion'
 import { Poster } from './Poster'
 import { SeatPicker } from './Hall'
-import { Countdown, Dialog, Message, Pass, Progress, Wallet } from './Dialogs'
+import { Countdown, Dialog, Message, Pass, Progress } from './Dialogs'
 
-type Panel = 'booking' | 'wallet' | 'pass' | 'verify' | 'none'
+type Panel = 'booking' | 'pass' | 'none'
 type Action = 'check' | 'buy' | 'cancel'
 
 function App() {
@@ -19,7 +19,6 @@ function App() {
   const [show, setShow] = useState<Show>(byID(initial?.event_id || '') || shows[0])
   const [seat, setSeat] = useState('')
   const [revision, refresh] = useState(0)
-  const [tickets, setTickets] = useState(readTickets)
   const [ticket, setTicket] = useState<Ticket>()
   const [panel, setPanel] = useState<Panel>('none')
   const [reservation, setReservation] = useState<Reservation | null>(initial)
@@ -27,11 +26,10 @@ function App() {
   const [held, setHeld] = useState<Exclude<Hold, Ticket>>()
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState<Action | 'verify' | null>(null)
+  const [busy, setBusy] = useState<Action | null>(null)
   const [queue, setQueue] = useState(false)
   const inFlight = useRef(false)
-  const walletButton = useRef<HTMLButtonElement>(null)
-  const focusAfter = useRef<'wallet' | 'seat' | 'show' | 'resume' | null>(null)
+  const focusAfter = useRef<'seat' | 'show' | 'resume' | null>(null)
   const lastSeat = useRef('')
   // A dismissed booking dialog must not lock the hall forever. Only the
   // server can tell an expired reservation from a payment with a lost reply.
@@ -45,8 +43,7 @@ function App() {
     if (panel !== 'none' || busy || !focusAfter.current) return
     const where = focusAfter.current
     focusAfter.current = null
-    if (where === 'wallet') walletButton.current?.focus()
-    else if (where === 'show') {
+    if (where === 'show') {
       const title = document.querySelector('h1')
       title?.focus({ preventScroll: true })
       title?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
@@ -62,12 +59,7 @@ function App() {
   }, [busy])
 
   useEffect(() => {
-    const code = new URLSearchParams(location.search).get('ticket')
-    if (code) void verify(code)
-    else if (initial) void update(initial, 'check')
-    const sync = () => setTickets(readTickets())
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
+    if (initial) void update(initial, 'check')
   }, [])
 
   function finish() {
@@ -115,12 +107,9 @@ function App() {
         clearBooking()
         setNotice(result?.status === 'expired' ? 'Срок брони истёк. Выберите место заново.' : 'Бронь отменена.')
       } else if (result.status === 'sold') {
-        const { ticket_id, event_id, seat_id, price, status } = result
-        const updated: Ticket[] = [{ ticket_id, event_id, seat_id, price, status },
-          ...readTickets().filter(t => t.ticket_id !== ticket_id)]
-        setTickets(updated)
-        if (!saveTickets(updated)) setProblem('Сохраните билет в PDF. Браузер не разрешил запись в хранилище.')
-        clearBooking()
+        // Reloading an open receipt must recover it via GET, without paying twice.
+        saveReservation({ ...order, id: result.id })
+        setHeld(undefined)
         setTicket(result)
         setPanel('pass')
       } else {
@@ -152,40 +141,19 @@ function App() {
     } finally { finish() }
   }
 
-  async function verify(id: string) {
-    if (inFlight.current) return
-    inFlight.current = true
-    setBusy('verify')
-    setPanel('verify')
-    setTicket(undefined)
-    setProblem('')
-    try {
-      const item = await request<Ticket>('tickets/' + encodeURIComponent(id))
-      if (!validTicket(item) || item.ticket_id.toLowerCase() !== id.toLowerCase()) setProblem('Билет не найден.')
-      else setTicket(item)
-    } catch (error) {
-      setProblem(error instanceof HttpError && [400, 404].includes(error.status)
-        ? 'Билет не найден. Проверьте ссылку или QR-код.' : message(error))
-    } finally { finish() }
-  }
-
   function close() {
     if (busy) return
     if (panel === 'booking') {
       focusAfter.current = 'resume'
       setNotice('Проверьте статус текущей брони перед новой покупкой.')
-    } else if (panel !== 'pass' || focusAfter.current !== 'seat') {
-      focusAfter.current = 'wallet'
+    } else {
+      clearBooking()
+      setTicket(undefined)
     }
     setPanel('none')
     setProblem('')
-    if (panel === 'verify') {
-      history.replaceState(null, '', location.pathname)
-      if (initial) void update(initial, 'check')
-    }
   }
 
-  const code = new URLSearchParams(location.search).get('ticket')
   return <>
     <StageLights />
     <header>
@@ -197,9 +165,6 @@ function App() {
         <a className="ops" href="/ops/" aria-label="Центр управления" title="Центр управления">
           <Activity size={18} /><span>Центр управления</span>
         </a>
-        <button ref={walletButton} className="secondary wallet" aria-label="Мои билеты" disabled={!!busy} onClick={() => setPanel('wallet')}>
-          <TicketIcon size={18} /><span>Мои билеты</span>{tickets.length > 0 && <b>{tickets.length}</b>}
-        </button>
       </nav>
     </header>
     <main>
@@ -237,20 +202,17 @@ function App() {
           </>}
       </Dialog>}
 
-    {panel === 'wallet' && <Dialog title="Мои билеты" close={close}>
-      <Wallet tickets={tickets} choose={item => { setTicket(item); setPanel('pass') }} />
-    </Dialog>}
     {panel === 'pass' && ticket && <Dialog title="Ваш билет" close={close}>
-      {problem && <Message>{problem}</Message>}
-      <Pass ticket={ticket} verified={false} />
-    </Dialog>}
-    {panel === 'verify' && <Dialog title="Проверка билета" close={busy ? undefined : close}>
-      {busy ? <Progress queue={queue} /> : ticket ? <Pass ticket={ticket} verified /> : <>
-        <Message>{problem}</Message>
-        <button className="secondary" onClick={() => code && verify(code)}>Проверить ещё раз</button>
-      </>}
+      <Pass ticket={ticket} />
     </Dialog>}
   </>
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+// Older tickets linked to the storefront. Resolve those IDs through the same
+// read-only API as new receipts, without starting an unrelated reservation.
+const previousTicket = new URLSearchParams(location.search).get('ticket')
+if (previousTicket !== null) {
+  location.replace('/api/tickets/' + (validID(previousTicket) ? previousTicket : 'invalid'))
+} else {
+  createRoot(document.getElementById('root')!).render(<App />)
+}

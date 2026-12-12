@@ -26,6 +26,14 @@ trap 'rm -f "$body"' EXIT
 request GET /health 200
 assert_json '.status=="ok" and (.version|length)>0 and (.revision|length)>0'
 request GET /ready 200
+for page in / /ops/; do
+  request GET "$page" 200
+  script=$(sed -n 's|.*<script type="module"[^>]*src="\(/assets/[a-zA-Z0-9_-]*\.js\)".*|\1|p' "$body")
+  [[ -n "$script" ]] || { echo "Missing module on $page" >&2; exit 1; }
+  mime=$(curl -qfsS --noproxy '*' --max-time 12 -o "$body" -w '%{content_type}' "$base$script")
+  [[ -s "$body" && "$mime" == *javascript* ]] || { echo "Invalid module for $page" >&2; exit 1; }
+  echo "OK $page loads $script"
+done
 request GET /api/events 200
 assert_json '(.events|map([.id,.name]))==[["neon","NEON TIDE"],["orbit","ELDEN RING"],["pulse","LADY GAGA"]] and all(.events[];.total==96)'
 request POST /api/lab/reset 204

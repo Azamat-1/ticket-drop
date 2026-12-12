@@ -29,6 +29,6 @@
 
 ## Витрина
 
-[NEON TIDE](../ui/desktop.png) · [ELDEN RING](../ui/elden-ring.png) · [LADY GAGA](../ui/lady-gaga.png) · [Смартфон](../ui/mobile.png) · [Учебный билет](../ui/ticket.png) · [Центр управления](../ui/ops.png)
+[NEON TIDE](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/desktop.png) · [ELDEN RING](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/elden-ring.png) · [LADY GAGA](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/lady-gaga.png) · [Смартфон](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/mobile.png) · [Учебный билет](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/ticket.png) · [Центр управления](https://github.com/Azamat-1/ticket-drop/blob/v1.2.0/evidence/ui/ops.png)
 
 Для повторения браузерных тестов нужен отдельный стенд. Тесты оформляют по одной учебной покупке на каждый концерт. В каталоге `web` выполните `npm ci`, задайте `BASE_URL` с локальным адресом тестового стенда и `CHROME_BIN` с путём до исполняемого файла Chrome, затем запустите `E2E_ALLOW_PURCHASE=1 npm run test:e2e`.

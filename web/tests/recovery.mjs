@@ -56,8 +56,9 @@ async function lostPayment(sold) {
   if (sold) {
     await button(page, 'Отменить бронь').click()
     await checkTicket(page)
+    await button(page, 'Закрыть').click()
     assert.equal(await page.evaluate(() => sessionStorage.getItem('ticketdrop.reservation')), null)
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('ticketdrop.tickets'))), [ticket])
+    assert.equal(await page.evaluate(() => localStorage.getItem('ticketdrop.tickets')), null)
     assert.deepEqual(calls, ['POST', 'POST', 'DELETE', 'GET'])
   } else {
     await page.keyboard.press('Escape')
@@ -73,7 +74,7 @@ async function lostPayment(sold) {
 
 async function checkTicket(page) {
   const link = page.getByRole('link', { name: 'Проверить билет' })
-  assert.equal(await link.getAttribute('href'), base.origin + '/?ticket=' + ticket.ticket_id)
+  assert.equal(await link.getAttribute('href'), '/api/tickets/' + ticket.ticket_id)
 }
 
 async function admissionAndRetry() {
@@ -118,7 +119,7 @@ async function storageFailure() {
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem
     Storage.prototype.setItem = function (name, value) {
-      if ((this === localStorage && name === 'ticketdrop.tickets') || name === 'ticketdrop.reservation')
+      if (name === 'ticketdrop.reservation')
         throw new DOMException('Storage unavailable', 'QuotaExceededError')
       return set.call(this, name, value)
     }
@@ -130,20 +131,14 @@ async function storageFailure() {
         expires_at: new Date(Date.now() + 180000).toISOString() }
       return route.fulfill({ status: 201, json: hold })
     }
-    return route.fulfill({ json: { ...hold, status: 'sold', ticket_id: randomUUID() } })
+    return route.fulfill({ json: { ...hold, ...ticket } })
   })
   await page.goto(base.href)
-  for (const id of ['C5', 'C6']) {
-    await page.locator('#seat-' + id + '[data-price]').click()
-    await button(page, 'Забронировать').click()
-    await page.getByText(/Не обновляйте вкладку/).waitFor()
-    await button(page, /Оплатить/).click()
-    await page.getByText(/Сохраните билет в PDF/).waitFor()
-    await button(page, 'Закрыть').click()
-  }
-  await page.reload()
-  await button(page, 'Мои билеты').click()
-  assert.equal(await page.locator('.wallet-item').count(), 2)
+  await page.locator('#seat-C5[data-price]').click()
+  await button(page, 'Забронировать').click()
+  await page.getByText(/Не обновляйте вкладку/).waitFor()
+  await button(page, /Оплатить/).click()
+  await checkTicket(page)
   await page.close()
 }
 
@@ -173,15 +168,7 @@ try {
   await lostPayment(false)
   console.log('PASS — lost payment response, already_sold recovery, dismiss and resume a hold')
 
-  const page = await mockPage()
-  await page.addInitScript(valid => localStorage.setItem('ticketdrop.tickets',
-    JSON.stringify([null, { ...valid, seat_id: 5 }, valid, { ...valid, price: null }])), ticket)
-  await page.goto(base.href)
-  await button(page, 'Мои билеты').click()
-  await page.locator('.wallet-item').click()
-  await checkTicket(page)
   assert.deepEqual(errors, [])
-  console.log('PASS — wallet keeps the valid ticket among damaged records')
 } finally {
   await browser.close()
 }

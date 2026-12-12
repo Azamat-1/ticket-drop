@@ -1,0 +1,6 @@
+2026-12-12T15:05:55Z stable {"available":96,"duplicates":0,"held":0,"sold":0}
+2026-12-12T15:06:05Z health=200 ready=503 events=503
+Alertmanager · firing · DatabaseDown · Ни одна доступная реплика не видит PostgreSQL
+2026-12-12T15:06:06Z restarting database
+Alertmanager · resolved · DatabaseDown · Ни одна доступная реплика не видит PostgreSQL
+2026-12-12T15:06:26Z PASS ready=200, data unchanged {"available":96,"duplicates":0,"held":0,"sold":0}

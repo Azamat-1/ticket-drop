@@ -40,4 +40,5 @@ trap 'docker compose down -v >&2; rm -rf "$tmpdir"' EXIT
 docker compose up -d --no-build --wait --wait-timeout 150 >&2
 curl -fsS http://127.0.0.1:18380/health | jq -e --arg rev "$rev" --arg v "$version" 'select(.version==$v and .revision==$rev)'
 curl -fsS http://127.0.0.1:18380/api/events/neon/seats | jq -e '.seats | length==96'
+./scripts/smoke.sh
 echo 'PASS version, revision and all seats in fresh deployment'

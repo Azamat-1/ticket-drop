@@ -25,13 +25,13 @@ const seatID = /^[A-H](?:[1-9]|1[0-2])$/
 function validSeat(value: unknown): value is string {
   return typeof value === 'string' && seatID.test(value)
 }
-function validID(value: unknown): value is string {
+export function validID(value: unknown): value is string {
   return typeof value === 'string' && uuid.test(value)
 }
 function validPrice(value: number) {
   return Number.isSafeInteger(value) && value > 0
 }
-export function validTicket(ticket: Ticket | null): ticket is Ticket {
+function validTicket(ticket: Ticket | null): ticket is Ticket {
   return !!ticket && ticket.status === 'sold' && !!byID(ticket.event_id) && validSeat(ticket.seat_id)
     && validID(ticket.ticket_id) && validPrice(ticket.price)
 }
@@ -59,7 +59,7 @@ export function message(error: unknown) {
   return 'Нет ответа от сервера. Проверьте соединение и повторите попытку.'
 }
 
-// UUIDs are also proof of ownership. Do not put them into the URL, logs or QR.
+// UUIDs are also proof of ownership. Do not put them into the URL or logs.
 export function newKey() {
   if (crypto.randomUUID) return crypto.randomUUID()
   // crypto.randomUUID is unavailable over HTTP when testing on a phone on the LAN.
@@ -123,38 +123,11 @@ export async function accessHold(reservation: Reservation, action: 'check' | 'ca
   return result
 }
 
-const storage = { tickets: 'ticketdrop.tickets', hold: 'ticketdrop.reservation' }
-let unsaved: Ticket[] = []
-
-function storedTickets(source: 'localStorage' | 'sessionStorage'): Ticket[] {
-  try {
-    const items = JSON.parse(window[source].getItem(storage.tickets) || '[]')
-    return Array.isArray(items) ? items.filter(validTicket) : []
-  } catch { return [] }
-}
-
-export function readTickets(): Ticket[] {
-  const items = [...unsaved, ...storedTickets('sessionStorage'), ...storedTickets('localStorage')]
-  return [...new Map(items.map(t => [t.ticket_id, t])).values()]
-}
-
-export function saveTickets(tickets: Ticket[]) {
-  const serialized = JSON.stringify(tickets)
-  try {
-    localStorage.setItem(storage.tickets, serialized)
-  } catch {
-    unsaved = tickets
-    try { sessionStorage.setItem(storage.tickets, serialized) } catch { /* Memory only. */ }
-    return false
-  }
-  unsaved = []
-  try { sessionStorage.removeItem(storage.tickets) } catch { /* Already persisted. */ }
-  return true
-}
+const pendingHold = 'ticketdrop.reservation'
 
 export function readReservation(): Reservation | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(storage.hold) || 'null')
+    const value = JSON.parse(sessionStorage.getItem(pendingHold) || 'null')
     return validID(value?.key) && validSeat(value.seat_id) && byID(value.event_id)
       && (value.id === undefined || validID(value.id)) ? value : null
   } catch { return null }
@@ -162,8 +135,8 @@ export function readReservation(): Reservation | null {
 
 export function saveReservation(value: Reservation | null): boolean {
   try {
-    if (value) sessionStorage.setItem(storage.hold, JSON.stringify(value))
-    else sessionStorage.removeItem(storage.hold)
+    if (value) sessionStorage.setItem(pendingHold, JSON.stringify(value))
+    else sessionStorage.removeItem(pendingHold)
     return true
   } catch { return false }
 }

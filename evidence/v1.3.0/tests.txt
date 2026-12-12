@@ -1,0 +1,124 @@
+=== RUN   TestBookingBodyBeforeQueue
+=== RUN   TestBookingBodyBeforeQueue/complete
+=== RUN   TestBookingBodyBeforeQueue/oversize
+=== RUN   TestBookingBodyBeforeQueue/timeout
+=== RUN   TestBookingBodyBeforeQueue/read_error
+--- PASS: TestBookingBodyBeforeQueue (0.00s)
+    --- PASS: TestBookingBodyBeforeQueue/complete (0.00s)
+    --- PASS: TestBookingBodyBeforeQueue/oversize (0.00s)
+    --- PASS: TestBookingBodyBeforeQueue/timeout (0.00s)
+    --- PASS: TestBookingBodyBeforeQueue/read_error (0.00s)
+=== RUN   TestAdmission
+--- PASS: TestAdmission (0.02s)
+=== RUN   TestPrivateControl
+--- PASS: TestPrivateControl (0.00s)
+=== RUN   TestNoIDsInLogs
+--- PASS: TestNoIDsInLogs (0.00s)
+=== RUN   TestFailoverOnlyReplaysSafeReads
+--- PASS: TestFailoverOnlyReplaysSafeReads (0.00s)
+=== RUN   TestPlannedStopSerializesProbe
+2026/12/12 18:01:40 API 01 · процесс остановлен, трафик переведён на API 02
+--- PASS: TestPlannedStopSerializesProbe (0.00s)
+=== RUN   TestCanaryDistinguishesFailedReadFromIncompleteMap
+--- PASS: TestCanaryDistinguishesFailedReadFromIncompleteMap (0.00s)
+=== RUN   TestStatusSnapshotDoesNotBlockRecording
+--- PASS: TestStatusSnapshotDoesNotBlockRecording (0.00s)
+=== RUN   TestStatusGrafanaPort
+--- PASS: TestStatusGrafanaPort (0.00s)
+=== RUN   TestGroupedAlertsRetainIndividualStatus
+2026/12/12 18:01:40 Alertmanager · resolved · ReplicaDown · API 01
+2026/12/12 18:01:40 Alertmanager · firing · ReplicaDown · API 02
+--- PASS: TestGroupedAlertsRetainIndividualStatus (0.00s)
+PASS
+coverage: 44.3% of statements
+ok  	ticketdrop/cmd/gateway	1.764s	coverage: 44.3% of statements
+=== RUN   TestSettings
+--- PASS: TestSettings (0.00s)
+=== RUN   TestURLFilePriority
+--- PASS: TestURLFilePriority (0.00s)
+=== RUN   TestControlPortAndProbe
+--- PASS: TestControlPortAndProbe (0.00s)
+PASS
+coverage: 51.5% of statements
+ok  	ticketdrop/cmd/server	2.202s	coverage: 51.5% of statements
+=== RUN   TestValidationBeforeDatabase
+=== RUN   TestValidationBeforeDatabase/missing_key
+=== RUN   TestValidationBeforeDatabase/key_too_short
+=== RUN   TestValidationBeforeDatabase/key_too_long
+=== RUN   TestValidationBeforeDatabase/key_contains_space
+=== RUN   TestValidationBeforeDatabase/empty
+=== RUN   TestValidationBeforeDatabase/empty_object
+=== RUN   TestValidationBeforeDatabase/null
+=== RUN   TestValidationBeforeDatabase/missing_event
+=== RUN   TestValidationBeforeDatabase/missing_seat
+=== RUN   TestValidationBeforeDatabase/null_event
+=== RUN   TestValidationBeforeDatabase/empty_seat
+=== RUN   TestValidationBeforeDatabase/wrong_type
+=== RUN   TestValidationBeforeDatabase/duplicate_event
+=== RUN   TestValidationBeforeDatabase/duplicate_seat
+=== RUN   TestValidationBeforeDatabase/escaped_duplicate
+=== RUN   TestValidationBeforeDatabase/event_key_case
+=== RUN   TestValidationBeforeDatabase/seat_key_case
+=== RUN   TestValidationBeforeDatabase/misspelled_key
+=== RUN   TestValidationBeforeDatabase/trailing_JSON
+=== RUN   TestValidationBeforeDatabase/trailing_bytes
+=== RUN   TestValidationBeforeDatabase/tampered_price
+=== RUN   TestValidationBeforeDatabase/oversized
+=== RUN   TestValidationBeforeDatabase/hidden_event
+=== RUN   TestValidationBeforeDatabase/seat_outside_grid
+=== RUN   TestValidationBeforeDatabase/seat_alias
+--- PASS: TestValidationBeforeDatabase (0.00s)
+    --- PASS: TestValidationBeforeDatabase/missing_key (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_too_short (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_too_long (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_contains_space (0.00s)
+    --- PASS: TestValidationBeforeDatabase/empty (0.00s)
+    --- PASS: TestValidationBeforeDatabase/empty_object (0.00s)
+    --- PASS: TestValidationBeforeDatabase/null (0.00s)
+    --- PASS: TestValidationBeforeDatabase/missing_event (0.00s)
+    --- PASS: TestValidationBeforeDatabase/missing_seat (0.00s)
+    --- PASS: TestValidationBeforeDatabase/null_event (0.00s)
+    --- PASS: TestValidationBeforeDatabase/empty_seat (0.00s)
+    --- PASS: TestValidationBeforeDatabase/wrong_type (0.00s)
+    --- PASS: TestValidationBeforeDatabase/duplicate_event (0.00s)
+    --- PASS: TestValidationBeforeDatabase/duplicate_seat (0.00s)
+    --- PASS: TestValidationBeforeDatabase/escaped_duplicate (0.00s)
+    --- PASS: TestValidationBeforeDatabase/event_key_case (0.00s)
+    --- PASS: TestValidationBeforeDatabase/seat_key_case (0.00s)
+    --- PASS: TestValidationBeforeDatabase/misspelled_key (0.00s)
+    --- PASS: TestValidationBeforeDatabase/trailing_JSON (0.00s)
+    --- PASS: TestValidationBeforeDatabase/trailing_bytes (0.00s)
+    --- PASS: TestValidationBeforeDatabase/tampered_price (0.00s)
+    --- PASS: TestValidationBeforeDatabase/oversized (0.00s)
+    --- PASS: TestValidationBeforeDatabase/hidden_event (0.00s)
+    --- PASS: TestValidationBeforeDatabase/seat_outside_grid (0.00s)
+    --- PASS: TestValidationBeforeDatabase/seat_alias (0.00s)
+=== RUN   TestUnsupportedHoldMethods
+--- PASS: TestUnsupportedHoldMethods (0.00s)
+=== RUN   TestTelemetryContainsNoIdentifiers
+--- PASS: TestTelemetryContainsNoIdentifiers (0.00s)
+=== RUN   TestDelayIsolation
+--- PASS: TestDelayIsolation (0.00s)
+=== RUN   TestIntegrationLineupUpgrade
+--- PASS: TestIntegrationLineupUpgrade (0.12s)
+=== RUN   TestIntegrationLifecycle
+--- PASS: TestIntegrationLifecycle (0.08s)
+=== RUN   TestIntegrationHeadKeepsHoldPayable
+--- PASS: TestIntegrationHeadKeepsHoldPayable (0.05s)
+=== RUN   TestIntegrationExpiryAndRelease
+--- PASS: TestIntegrationExpiryAndRelease (0.06s)
+=== RUN   TestIntegrationContention
+    integration_test.go:277: two replicas, 50 workers, 1000 attempts, 201=1, 409=999, ledger rows=1, owner matches
+--- PASS: TestIntegrationContention (0.42s)
+=== RUN   TestIntegrationMonitoring
+--- PASS: TestIntegrationMonitoring (0.06s)
+=== RUN   TestIntegrationConcurrentReplayAndCancel
+--- PASS: TestIntegrationConcurrentReplayAndCancel (0.06s)
+=== RUN   TestIntegrationMissingInventory
+--- PASS: TestIntegrationMissingInventory (0.06s)
+=== RUN   TestIntegrationLineupRollback
+--- PASS: TestIntegrationLineupRollback (0.04s)
+PASS
+coverage: 91.1% of statements
+ok  	ticketdrop/internal/booking	3.623s	coverage: 91.1% of statements
+total:						(statements)		63.1%
