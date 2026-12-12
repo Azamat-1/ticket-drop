@@ -134,17 +134,29 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish and recheck images from GHCR
+      - name: Push candidates, test both by digest, then assign release tags
         run: |
+          set -euo pipefail
           for component in api gateway; do
             image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
             docker buildx build --platform linux/amd64,linux/arm64 --target "$component" \
               --build-arg VERSION="$GITHUB_REF_NAME" --build-arg REVISION="$REVISION" \
-              --tag "$image:$GITHUB_REF_NAME" --tag "$image:sha-${REVISION:0:12}" --push .
-            docker pull "$image:$GITHUB_REF_NAME"
-            test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image:$GITHUB_REF_NAME")" = "$REVISION"
+              --tag "$image:sha-${REVISION:0:12}" --metadata-file "$component.json" --push .
+            digest=$(jq -er '."containerimage.digest"' "$component.json")
+            docker pull "$image@$digest"
+            docker tag "$image@$digest" "checked-$component:release"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "checked-$component:release")" = "$REVISION"
           done
-          export APP_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-api:$GITHUB_REF_NAME"
-          export GATEWAY_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-gateway:$GITHUB_REF_NAME"
-          docker compose up --no-build --wait --wait-timeout 120 -d
+          export APP_IMAGE=checked-api:release GATEWAY_IMAGE=checked-gateway:release
+          docker compose up --no-build --wait --wait-timeout 180 -d
           ./scripts/smoke.sh
+          curl -fsS http://127.0.0.1:8080/health | jq -e --arg rev "$REVISION" --arg v "$GITHUB_REF_NAME" '.revision==$rev and .version==$v'
+          for component in api gateway; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
+            digest=$(jq -er '."containerimage.digest"' "$component.json")
+            docker buildx imagetools create -t "$image:$GITHUB_REF_NAME" "$image@$digest"
+            docker buildx imagetools inspect "$image:$GITHUB_REF_NAME"
+            echo "$image:$GITHUB_REF_NAME $digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - if: always()
+        run: docker compose down -v

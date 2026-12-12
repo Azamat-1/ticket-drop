@@ -36,6 +36,8 @@ var (
 		seen     int64
 	}
 	commands sync.Mutex
+	// Include both admission and upstream deadlines in the traffic generator budget.
+	labClient = &http.Client{Timeout: 17 * time.Second}
 )
 
 func record(code int, d time.Duration) {
@@ -84,7 +86,7 @@ func collect(ctx context.Context) {
 func status(w http.ResponseWriter, r *http.Request) {
 	state.Lock()
 	defer state.Unlock()
-	respond(w, 200, map[string]any{"history": state.history, "events": state.events, "seen": state.seen, "ready": []bool{live[0].Load(), live[1].Load()}, "trial": trial.Load(), "queue": queued.Load(), "waiting": waiting.Load(), "active": active.Load(), "slow": max(0, slowUntil.Load()-time.Now().Unix()), "burst": max(0, deadline.Load()-time.Now().Unix()), "lost": lost.Load()})
+	respond(w, 200, map[string]any{"history": state.history, "events": state.events, "seen": state.seen, "ready": []bool{live[0].Load(), live[1].Load()}, "trial": trial.Load() != 0, "queue": queued.Load(), "waiting": waiting.Load(), "active": active.Load(), "slow": max(0, slowUntil.Load()-time.Now().Unix()), "burst": max(0, (deadline.Load()-time.Now().UnixMilli()+999)/1000), "lost": lost.Load()})
 }
 func alerts(w http.ResponseWriter, r *http.Request) {
 	if r.Host != "gateway:8080" {
@@ -122,11 +124,11 @@ func action(w http.ResponseWriter, r *http.Request) {
 	ok := true
 	switch r.PathValue("action") {
 	case "burst":
-		if deadline.Load() > time.Now().Unix() {
+		if deadline.Load() > time.Now().UnixMilli() {
 			w.WriteHeader(409)
 			return
 		}
-		until := time.Now().Add(30 * time.Second).Unix()
+		until := time.Now().Add(30 * time.Second).UnixMilli()
 		deadline.Store(until)
 		note("Старт продаж · 60 запросов/с, 30 секунд")
 		go simulate(until)
@@ -154,14 +156,15 @@ func action(w http.ResponseWriter, r *http.Request) {
 		slowUntil.Store(time.Now().Unix() + 90)
 		note("Имитация задержки доступа к БД · +800 мс на 90 с")
 	case "release":
-		if !trial.CompareAndSwap(false, true) {
+		id := turn.Add(1)
+		if !trial.CompareAndSwap(0, id) {
 			w.WriteHeader(409)
 			return
 		}
 		note("Релиз rc.bad · пробный трафик зала lab направлен на кандидата")
-		go canary()
+		go canary(id)
 	case "restore":
-		trial.Store(false)
+		trial.Store(0)
 		deadline.Store(0)
 		slowUntil.Store(0)
 		queued.Store(true)
@@ -190,14 +193,14 @@ func simulate(until int64) {
 	defer t.Stop()
 	sem := make(chan struct{}, 64)
 	for range t.C {
-		if deadline.Load() != until || time.Now().Unix() >= until {
+		if deadline.Load() != until || time.Now().UnixMilli() >= until {
 			break
 		}
 		select {
 		case sem <- struct{}{}:
 			go func() {
 				defer func() { <-sem }()
-				resp, err := client.Get("http://127.0.0.1:8080/api/events/lab/seats")
+				resp, err := labClient.Get("http://127.0.0.1:8080/api/events/lab/seats")
 				if err == nil {
 					defer resp.Body.Close()
 					io.Copy(io.Discard, resp.Body)
@@ -209,7 +212,7 @@ func simulate(until int64) {
 	note("Поток тестовых запросов остановлен")
 }
 func seatCount() int {
-	resp, err := client.Get("http://127.0.0.1:8080/api/events/lab/seats")
+	resp, err := labClient.Get("http://127.0.0.1:8080/api/events/lab/seats")
 	if err != nil {
 		return -1
 	}
@@ -220,20 +223,23 @@ func seatCount() int {
 	}
 	return len(m.Seats)
 }
-func canary() {
+func canary(id uint64) {
 	bad := 0
 	for i := 0; i < 3; i++ {
 		time.Sleep(2 * time.Second)
-		if !trial.Load() {
+		if trial.Load() != id {
 			return
 		}
 		n := seatCount()
+		if trial.Load() != id {
+			return
+		}
 		if n != 96 {
 			bad++
 		}
 		note(fmt.Sprintf("Проверка %d/3 · у кандидата %d из 96 мест", i+1, n))
 	}
-	if !trial.Swap(false) {
+	if !trial.CompareAndSwap(id, 0) {
 		return
 	}
 	if bad > 0 {

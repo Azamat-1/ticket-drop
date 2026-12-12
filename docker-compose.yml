@@ -69,6 +69,7 @@ services:
       LAB_CANDIDATE: "true"
       LAB_CONTROL: "false"
   gateway:
+    stop_grace_period: 22s
     image: ${GATEWAY_IMAGE:-ticketdrop-gateway:dev}
     pull_policy: never
     build:

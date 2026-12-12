@@ -31,7 +31,8 @@ const capacity = 12
 var (
 	queue           = semaphore.NewWeighted(capacity)
 	waiting, active atomic.Int64
-	queued, trial   atomic.Bool
+	queued          atomic.Bool
+	trial, turn     atomic.Uint64
 	tick            atomic.Uint64
 	live            [2]atomic.Bool
 	hosts           = [2]string{"api", "standby"}
@@ -85,15 +86,20 @@ func main() {
 	}
 	mux.Handle("/", http.FileServer(http.Dir("/www")))
 	server := &http.Server{Addr: ":8080", Handler: security(mux), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 6 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
-		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdown, done := context.WithTimeout(context.Background(), 18*time.Second)
 		defer done()
-		server.Shutdown(shutdown)
+		if err := server.Shutdown(shutdown); err != nil {
+			log.Printf("drain: %v", err)
+		}
 	}()
 	if err := server.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	<-stopped
 }
 
 func security(next http.Handler) http.Handler {
@@ -211,7 +217,7 @@ func proxyAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target = hosts[i]
-	if trial.Load() && r.URL.Path == "/api/events/lab/seats" {
+	if trial.Load() != 0 && r.URL.Path == "/api/events/lab/seats" {
 		target = "candidate"
 	}
 	proxy := httputil.ReverseProxy{
