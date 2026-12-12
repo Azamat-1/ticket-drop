@@ -36,5 +36,59 @@ class Sampling(unittest.TestCase):
             run.compare(first, last, {"http_reqs": {"count": 1000}})
 
 
+class Histogram(unittest.TestCase):
+    def compare(self, before, after, count=100):
+        baseline = before.get("+Inf", 0)
+        initial = {"scrape_ms": 203000, "codes": {"200": baseline}, "buckets": before}
+        final = {"process_start": 100, "codes": {"200": baseline + count}, "buckets": after}
+        stats = {key: {"count": 0} for key in ("created", "taken", "rejected")}
+        stats["http_reqs"] = {"count": count}
+        return run.compare(initial, final, stats)
+
+    def test_quantile_in_infinite_bucket_uses_highest_finite_bound(self):
+        buckets = {"12": 94, "0.5": 40, "+Inf": 100, "2": 80}
+        result = self.compare(dict.fromkeys(buckets, 0), buckets)
+        self.assertEqual(result["p95_ms"], 12000)
+
+    def test_finite_quantile_interpolates_between_adjacent_bounds(self):
+        buckets = {"0.2": 90, "0.4": 100, "+Inf": 100}
+        result = self.compare(dict.fromkeys(buckets, 0), buckets)
+        self.assertEqual(result["p95_ms"], 300)
+
+    def test_reject_missing_or_mismatched_buckets(self):
+        for first, last in [
+            ({}, {}),
+            ({"+Inf": 0}, {"+Inf": 100}),
+            ({"1": 0}, {"1": 100}),
+            ({"1": 0, "+Inf": 0}, {"+Inf": 100}),
+            ({"+Inf": 0}, {"1": 100, "+Inf": 100}),
+        ]:
+            with self.subTest(first=first, last=last), self.assertRaises(RuntimeError):
+                self.compare(first, last)
+
+    def test_reject_invalid_bounds_and_wrong_total(self):
+        for label in ("-1", "NaN", "Inf", "not-a-bound"):
+            with self.subTest(label=label), self.assertRaises(RuntimeError):
+                self.compare({label: 0, "+Inf": 0}, {label: 50, "+Inf": 100})
+        with self.assertRaisesRegex(RuntimeError, "histogram count"):
+            self.compare({"1": 0, "+Inf": 0}, {"1": 80, "+Inf": 99})
+
+    def test_reject_decreasing_counts_even_after_p95(self):
+        for first, last in [
+            ({"1": 0, "2": 0, "+Inf": 0}, {"1": 97, "2": 96, "+Inf": 100}),
+            ({"1": 0, "2": 0, "+Inf": 0}, {"1": 97, "2": 101, "+Inf": 100}),
+            ({"1": 0, "2": 5, "+Inf": 5}, {"1": 97, "2": 101, "+Inf": 105}),
+            ({"1": 2, "2": 1, "+Inf": 5}, {"1": 98, "2": 100, "+Inf": 105}),
+            ({"1": 5, "2": 5, "+Inf": 5}, {"1": 4, "2": 100, "+Inf": 105}),
+        ]:
+            with self.subTest(first=first, last=last), self.assertRaises(RuntimeError):
+                self.compare(first, last)
+
+    def test_reject_empty_interval(self):
+        buckets = {"1": 0, "+Inf": 0}
+        with self.assertRaises(RuntimeError):
+            self.compare(buckets, buckets, count=0)
+
+
 if __name__ == "__main__":
     unittest.main()

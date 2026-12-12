@@ -18,9 +18,13 @@ for _ in {1..20}; do
   if [ "$(status /ready)" = 503 ]; then break; fi
   sleep 1
 done
-echo "$(date -u +%FT%TZ) health=$(status /health) ready=$(status /ready) events=$(status /api/events)"
-test "$(status /health)" = 200 && test "$(status /ready)" = 503
-test "$(status /api/events)" = 503
+health_code=$(status /health)
+ready_code=$(status /ready)
+events_code=$(status /api/events)
+echo "$(date -u +%FT%TZ) health=$health_code ready=$ready_code events=$events_code"
+test "$health_code" = 200
+test "$ready_code" = 503
+test "$events_code" = 503
 for _ in {1..35}; do
  if events | grep -q firing; then break; fi
  sleep 1

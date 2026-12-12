@@ -15,6 +15,13 @@ groups:
           min(up{job="gateway"}) *
           max(up{job="ticketdrop"} * on (job, instance) ticketdrop_db_up{job="ticketdrop"})
           or 0 * min(up{job="gateway"})
+      # Pick the same, freshest replica for all three seat states of an event.
+      - record: ticketdrop:seats_by_status
+        expr: |
+          sum by (status) (
+            ticketdrop_seats{job="ticketdrop"} and on (instance, event)
+            topk by (event) (1, ticketdrop_seat_map_timestamp_seconds{job="ticketdrop"} > time() - 10)
+          )
       - alert: ReplicaDown
         expr: up{job="ticketdrop"} == 0
         for: 6s

@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import secrets
@@ -107,27 +108,53 @@ def sample():
     raise RuntimeError(f"no fresh Prometheus scrape matching {expected} completed calls; check other traffic")
 
 
+def histogram_p95_ms(before, after, total):
+    require(before.keys() == after.keys() and "+Inf" in after and len(after) >= 2,
+            "missing or mismatched gateway histogram buckets")
+    require(total > 0, "cannot calculate p95 without requests")
+    try:
+        finite = sorted((float(k), k) for k in after if k != "+Inf")
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("invalid histogram bound") from exc
+    require(all(math.isfinite(hi) and hi >= 0 for hi, _ in finite)
+            and len({hi for hi, _ in finite}) == len(finite), "invalid histogram bounds")
+
+    # Check both scrapes and the entire interval, including the tail after p95.
+    delta = {k: after[k] - before[k] for k in after}
+    keys = [k for _, k in finite] + ["+Inf"]
+    for counts in (before, after, delta):
+        prev = 0
+        for key in keys:
+            require(prev <= counts[key], "non-monotonic gateway histogram or counter reset")
+            prev = counts[key]
+    require(delta["+Inf"] == total, "gateway histogram count differs from request count")
+
+    threshold = total * .95
+    lo, prev = 0.0, 0
+    for hi, key in finite:
+        current = delta[key]
+        if current >= threshold:
+            p95 = lo + (hi - lo) * (threshold - prev) / (current - prev)
+            return round(p95 * 1000, 3)
+        lo, prev = hi, current
+    # Like histogram_quantile, cap a quantile in +Inf at the last finite bound.
+    return round(lo * 1000, 3)
+
+
 def compare(before, after, stats):
     # The VM can correct its estimated boot time while the same process runs.
     # A new process starts after the baseline, and its counters also reset.
     require(after["process_start"] * 1000 <= before["scrape_ms"], "gateway restarted")
     require(before["codes"].keys() <= after["codes"].keys(), "missing gateway series")
     delta = {c: n - before["codes"].get(c, 0) for c, n in after["codes"].items()}
-    buckets = {le: n - before["buckets"].get(le, 0) for le, n in after["buckets"].items()}
     require(all(n >= 0 for n in delta.values()), "gateway counter reset")
     total = sum(delta.values())
-    require(total == buckets["+Inf"] == stats["http_reqs"]["count"],
+    require(total == stats["http_reqs"]["count"],
             f"other traffic or missing requests: gateway {total}, k6 {stats['http_reqs']['count']}")
     for code, name in (("201", "created"), ("409", "taken"), ("429", "rejected")):
         require(delta.get(code, 0) == stats[name]["count"], "unexpected count for " + code)
-    threshold = total * .95
-    lo, prev = 0.0, 0
-    for hi, current in sorted((float(k), v) for k, v in buckets.items()):
-        if current >= threshold:
-            p95 = lo + (hi - lo) * (threshold - prev) / (current - prev)
-            break
-        lo, prev = hi, current
-    return {"codes": delta, "p95_ms": round(p95 * 1000, 3), "requests": total}
+    p95_ms = histogram_p95_ms(before.get("buckets", {}), after.get("buckets", {}), total)
+    return {"codes": delta, "p95_ms": p95_ms, "requests": total}
 
 
 def run(profile, destination):
@@ -156,7 +183,7 @@ def run(profile, destination):
         "health": request("/health"), "initial_audit": initial, "final_audit": final,
         "k6": summary, "prometheus": {"before": before, "after": after, "delta": comparison},
     }
-    (destination / f"{profile}.json").write_text(json.dumps(document, indent=2) + "\n")
+    (destination / f"{profile}.json").write_text(json.dumps(document, indent=2, allow_nan=False) + "\n")
     print("PASS", profile, document["started_ms"], document["ended_ms"], comparison, flush=True)
 
 

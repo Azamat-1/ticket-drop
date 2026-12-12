@@ -1072,7 +1072,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (event) (ticketdrop_seats{job=\"ticketdrop\",status=\"free\"}))",
+          "expr": "ticketdrop:seats_by_status{status=\"free\"}",
           "legendFormat": "Свободно",
           "instant": true,
           "range": false,
@@ -1085,7 +1085,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (event) (ticketdrop_seats{job=\"ticketdrop\",status=\"held\"}))",
+          "expr": "ticketdrop:seats_by_status{status=\"held\"}",
           "legendFormat": "Бронь",
           "instant": true,
           "range": false,
@@ -1098,7 +1098,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (event) (ticketdrop_seats{job=\"ticketdrop\",status=\"sold\"}))",
+          "expr": "ticketdrop:seats_by_status{status=\"sold\"}",
           "legendFormat": "Продано",
           "instant": true,
           "range": false,

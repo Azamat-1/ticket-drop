@@ -2,7 +2,12 @@
 # Run with a clean, committed checkout. Creates local version tags and tests reloading with disposable tags.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-git diff --quiet HEAD -- Dockerfile .dockerignore web cmd internal go.mod go.sum || { echo "Commit build inputs before packaging" >&2; exit 2; }
+changes=$(git status --porcelain --untracked-files=all -- Dockerfile .dockerignore web cmd internal go.mod go.sum)
+if [ -n "$changes" ]; then
+  echo "Commit build inputs before packaging" >&2
+  printf '%s\n' "$changes" >&2
+  exit 2
+fi
 rev=$(git rev-parse HEAD)
 version=${1:-sha-$(git rev-parse --short=12 HEAD)}
 [[ "$version" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 2

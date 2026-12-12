@@ -119,3 +119,29 @@ tests:
       - expr: ticketdrop:api_available
         eval_time: 6s
         exp_samples: [{labels: 'ticketdrop:api_available{}', value: 0}]
+  - name: A sale between two snapshots is counted once. Stale data disappears.
+    interval: 2s
+    input_series:
+      - series: 'ticketdrop_seat_map_timestamp_seconds{job="ticketdrop",event="neon",instance="api:8080"}'
+        values: '1x7'
+      - series: 'ticketdrop_seat_map_timestamp_seconds{job="ticketdrop",event="neon",instance="standby:8080"}'
+        values: '2x7'
+      - series: 'ticketdrop_seats{job="ticketdrop",event="neon",instance="api:8080",status="free"}'
+        values: '96x7'
+      - series: 'ticketdrop_seats{job="ticketdrop",event="neon",instance="api:8080",status="sold"}'
+        values: '0x7'
+      - series: 'ticketdrop_seats{job="ticketdrop",event="neon",instance="standby:8080",status="free"}'
+        values: '95x7'
+      - series: 'ticketdrop_seats{job="ticketdrop",event="neon",instance="standby:8080",status="sold"}'
+        values: '1x7'
+    promql_expr_test:
+      - expr: ticketdrop:seats_by_status
+        eval_time: 2s
+        exp_samples:
+          - labels: 'ticketdrop:seats_by_status{status="free"}'
+            value: 95
+          - labels: 'ticketdrop:seats_by_status{status="sold"}'
+            value: 1
+      - expr: ticketdrop:seats_by_status
+        eval_time: 14s
+        exp_samples: []
