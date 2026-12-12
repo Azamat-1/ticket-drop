@@ -4,22 +4,22 @@
 
 **Задача** — выпустить новую версию билетной кассы и доказать, что при всплеске спроса система сохраняет единственную бронь, выдаёт полную карту зала и обнаруживает отказ общей базы. В локальном опыте с 1 000 запросами на одно кресло проверка ответов и независимый запрос в БД дали одинаковый результат. Создана одна бронь. Дублей нет.
 
-**Версия для защиты · v1.3.0** · [Результаты повторной проверки](evidence/v1.3.0/README.md) · [Конвейер тега](https://github.com/Azamat-1/ticket-drop/actions/workflows/ci.yml?query=branch%3Av1.3.0) · [Образы, контрольные суммы и протокол выпуска](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.3.0)
+**Версия для защиты · v1.4.0** · [Результаты повторной проверки](evidence/v1.4.0/README.md) · [Конвейер тега](https://github.com/Azamat-1/ticket-drop/actions/workflows/ci.yml?query=branch%3Av1.4.0) · [Образы, контрольные суммы и протокол выпуска](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.4.0)
 
-Основной сценарий занимает три шага. Выберите место, подтвердите бронь и откройте «Проверить билет в API». Ответ содержит идентификатор билета, событие, место, цену и статус `sold`. Повторный запрос только читает результат.
+Выберите место, подтвердите бронь и нажмите «Проверить билет». Страница из QR-кода запрашивает `GET /api/tickets/{ticket_id}` и показывает результат. В кошельке билет доступен повторно. Открытие чужой ссылки не возобновляет покупку из текущей вкладки.
 
-В таблице есть и исторические доказательства. Каталоги `evidence/checks`, `evidence/load` и `evidence/drills` фиксируют исходные эксперименты. [Первый выпуск](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.0.0) и [проверка предыдущей версии](evidence/v1.2.0/README.md) сохранены для сравнения.
+В таблице есть и исторические доказательства. Каталоги `evidence/checks`, `evidence/load` и `evidence/drills` фиксируют исходные эксперименты. [Первый выпуск](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.0.0) и [проверка упрощённой версии](evidence/v1.3.0/README.md) сохранены для сравнения.
 
 ## 10 обязательных требований
 
 | № | Проверка | Прямое доказательство |
 |---:|---|---|
 | 1 | Публичный Git | [Репозиторий](https://github.com/Azamat-1/ticket-drop), [история](https://github.com/Azamat-1/ticket-drop/commits/main/), [ветки](https://github.com/Azamat-1/ticket-drop/branches), [регламент](docs/engineering.md) |
-| 2 | Отсутствие секретов в Git | [.gitignore](.gitignore), [снимок Settings → Secrets and variables → Actions](evidence/ui/secrets.jpg), [API GitHub](evidence/checks/action-secrets.json), [Gitleaks до фиксации изменений](evidence/v1.3.0/gitleaks.txt). Пароль БД создаётся при старте, `GITHUB_TOKEN` действует в задаче CI |
+| 2 | Отсутствие секретов в Git | [.gitignore](.gitignore), [снимок Settings → Secrets and variables → Actions](evidence/ui/secrets.jpg), [API GitHub](evidence/checks/action-secrets.json), [Gitleaks до фиксации изменений](evidence/v1.4.0/gitleaks.txt). Пароль БД создаётся при старте, `GITHUB_TOKEN` действует в задаче CI |
 | 3 | Повторяемый запуск | [README с командами](README.md#запуск), [схема компонентов](README.md#архитектура), [эксплуатация](README.md#эксплуатация) |
-| 4 | HTTP | [Три curl-запроса и ответы](README.md#проверка-http), [контракт](docs/api.md), [сценарий](scripts/smoke.sh), [протокол покупки](evidence/v1.3.0/smoke.txt) |
-| 5 | CI для push и PR | [Конвейер](.github/workflows/ci.yml), [проверки main](https://github.com/Azamat-1/ticket-drop/actions/workflows/ci.yml?query=branch%3Amain), [все запуски](https://github.com/Azamat-1/ticket-drop/actions), [тесты Go](evidence/v1.3.0/tests.txt) |
-| 6 | Статический анализ | [Настройка go vet](scripts/check.sh), [отчёт](evidence/v1.3.0/static.txt), [конфигурация TypeScript](web/tsconfig.json), [шаги CI](.github/workflows/ci.yml) |
+| 4 | HTTP | [Три curl-запроса и ответы](README.md#проверка-http), [контракт](docs/api.md), [сценарий](scripts/smoke.sh), [протокол покупки](evidence/v1.4.0/smoke.txt) |
+| 5 | CI для push и PR | [Конвейер](.github/workflows/ci.yml), [проверки main](https://github.com/Azamat-1/ticket-drop/actions/workflows/ci.yml?query=branch%3Amain), [все запуски](https://github.com/Azamat-1/ticket-drop/actions), [тесты Go](evidence/v1.4.0/tests.txt) |
+| 6 | Статический анализ | [Настройка go vet](scripts/check.sh), [отчёт](evidence/v1.4.0/static.txt), [конфигурация TypeScript](web/tsconfig.json), [шаги CI](.github/workflows/ci.yml) |
 | 7 | Docker Compose | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml), [команда docker-compose up -d](README.md#запуск), [первый и повторный запуск](evidence/checks/compose.txt) |
 | 8 | Версия и публикация | [Теги, размеры, docker save, docker load и проверка SHA](evidence/checks/images.txt), [сценарий](scripts/release-check.sh), [инструкция](docs/release.md), [выпуски](https://github.com/Azamat-1/ticket-drop/releases) |
 | 9 | Мониторинг | [prometheus.yml](monitoring/prometheus.yml), [дашборд](grafana/dashboards/), [скриншот](evidence/ui/grafana.png), [живая Grafana на запущенном стенде](http://127.0.0.1:3000/d/ticketdrop?kiosk), [цели Prometheus](http://127.0.0.1:9090/targets) |
@@ -27,7 +27,7 @@
 
 ## Нагрузка
 
-[Пять повторных замеров для v1.3.0](evidence/v1.3.0/README.md#нагрузка) · Далее приведён исходный эксперимент.
+[Пять повторных замеров для v1.4.0](evidence/v1.4.0/README.md#нагрузка) · Далее приведён исходный эксперимент.
 
 12 декабря 2026 года. [Mac M3 Pro, Docker в Colima с 3 CPU и 4 ГиБ](evidence/load/environment.txt). Запросы шли по loopback на локальный шлюз перед двумя репликами Go и PostgreSQL. Пять зачётных интервалов дали **4 180 HTTP-запросов**. Для каждого профиля разность счётчиков Prometheus совпала с k6. В этих интервалах не было 5xx, транспортных ошибок и пропусков итераций.
 
@@ -54,9 +54,9 @@
 ## Путь от изменения до работающего стенда
 
 1. В [контрольном эксперименте](research/README.md) была намеренно внесена ошибка. При пропущенной вставке код подтверждал бронь. [CI остановился](https://github.com/Azamat-1/ticket-drop/actions/runs/48900949612). [Исправление](https://github.com/Azamat-1/ticket-drop/commit/11ee39a) проверяет число вставленных строк. [Повтор прошёл](https://github.com/Azamat-1/ticket-drop/actions/runs/48901364185).
-2. В приложении [операция бронирования](internal/booking/store.go) проходит внутри транзакции. [Тесты с PostgreSQL](internal/booking/integration_test.go) покрывают конкуренцию, срок брони и повтор. [Покрытие перед выпуском v1.3.0](evidence/v1.3.0/tests.txt) составило 91,1% для пакета бронирования и 63,1% для всех пакетов Go. [Браузерная проверка](web/tests/booking.mjs) дополнительно обрывает ответ после записи и проверяет восстановление той же брони. [На всех трёх концертах](evidence/v1.3.0/e2e.txt) проверены выдача билета и чтение через API из отдельного профиля браузера. Для первой покупки проверено также восстановление после перезагрузки страницы.
+2. В приложении [операция бронирования](internal/booking/store.go) проходит внутри транзакции. [Тесты с PostgreSQL](internal/booking/integration_test.go) покрывают конкуренцию, срок брони и повтор. [Покрытие перед выпуском v1.4.0](evidence/v1.4.0/tests.txt) составило 91,8% для пакета бронирования и 63,3% для всех пакетов Go. [Браузерная проверка](web/tests/booking.mjs) дополнительно обрывает ответ после записи и проверяет восстановление той же брони. [На всех трёх концертах](evidence/v1.4.0/e2e.txt) проверены выдача билета и чтение через API из отдельного профиля браузера. Для первой покупки дополнительно проверены декодирование QR, печать, копирование ссылки, устаревшие данные кошелька и восстановление после перезагрузки. Ещё один тест проверяет покупки в двух вкладках.
 3. В [первой локальной сборке](evidence/checks/docker-images.txt) размер API 18,1 МБ, шлюза с витриной 14,5 МБ. Зависимости сборки и компиляторы остаются в промежуточных стадиях. `go vet` завершился без замечаний. Локальные проверки [Trivy API](evidence/checks/trivy-api.json), [Trivy gateway](evidence/checks/trivy-gateway.json) и [npm audit](evidence/checks/npm-audit.json) не вернули известных уязвимостей на момент замера. Это не аудит всех сторонних сервисов. При новых HIGH или CRITICAL выпуск блокируется до обновления зависимостей и повторной проверки.
-4. После сборки CI поднимает временный стенд, проверяет платежный сценарий с учебными данными и отказ. [Пробная версия](evidence/drills/incident.txt) три раза отдала 95 мест при HTTP 200. Через 6 секунд шлюз вернул стабильный маршрут с 96 местами. [Отдельный сбой образа](evidence/drills/rollback.txt) закончился восстановлением прежнего ID. Повторное применение сохранило контейнер.
+4. После сборки CI поднимает временный стенд, проверяет платежный сценарий с учебными данными и отказ. [Пробная версия](evidence/v1.4.0/incident.txt) три раза отдала 95 мест при HTTP 200. Через 6 секунд шлюз вернул стабильный маршрут с 96 местами. [Отдельный сбой образа](evidence/v1.4.0/rollback.txt) закончился восстановлением прежнего ID. Повторное применение сохранило контейнер.
 5. Схема выпуска, восстановление по тегу и команды для проверки SHA описаны в [инструкции по поставке](docs/release.md). После запуска [пульт](http://127.0.0.1:8080/ops/) создаёт трафик для Grafana. [Снимок с оповещением и автооткатом](evidence/ui/ops.png)
 
 ## Дополнительные эксперименты

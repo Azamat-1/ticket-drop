@@ -75,10 +75,21 @@ function request(method, path, key, data, callback, validate) {
   const valid = check(r, { 'HTTP and JSON contract': () => body && validate(status, body) });
   return valid ? body : null;
 }
+const rowPrices = [6500, 6500, 4500, 4500, 4500, 3000, 3000, 3000];
+const catalog = [['neon', 'NEON TIDE'], ['orbit', 'ELDEN RING'], ['pulse', 'LADY GAGA']];
 function validMap(status, body) {
   return status === 200 && body.event_id === 'lab' && Array.isArray(body.seats) && body.seats.length === 96
-    && body.seats.every((seat, i) => seat?.id === 'ABCDEFGH'[Math.floor(i / 12)] + (i % 12 + 1)
-      && ['free', 'held', 'sold'].includes(seat.status) && Number.isInteger(seat.price) && seat.price > 0);
+    && body.seats.every((seat, i) => {
+      const row = Math.floor(i / 12);
+      return seat?.id === 'ABCDEFGH'[row] + (i % 12 + 1)
+        && seat.status === 'free' && seat.price === rowPrices[row];
+    });
+}
+function validCatalog(status, body) {
+  return status === 200 && Array.isArray(body.events) && body.events.length === catalog.length
+    && body.events.every((event, i) => event?.id === catalog[i][0] && event.name === catalog[i][1]
+      && event.total === 96 && Number.isInteger(event.available)
+      && event.available >= 0 && event.available <= event.total);
 }
 
 export default function () {
@@ -97,9 +108,7 @@ export default function () {
   }
   if (profile === 'browse') {
     if (i % 2) request('GET', '/api/events/lab/seats', null, null, allowed.browse, validMap);
-    else request('GET', '/api/events', null, null, allowed.browse,
-      (status, body) => status === 200 && body.events?.length === 3
-        && body.events.every(e => e.id !== 'lab' && e.total === 96));
+    else request('GET', '/api/events', null, null, allowed.browse, validCatalog);
     return;
   }
   const last = profile === 'last-seat';

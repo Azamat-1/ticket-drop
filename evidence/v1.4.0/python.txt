@@ -1,0 +1,15 @@
+test_finite_quantile_interpolates_between_adjacent_bounds (test_samples.Histogram) ... ok
+test_quantile_in_infinite_bucket_uses_highest_finite_bound (test_samples.Histogram) ... ok
+test_reject_decreasing_counts_even_after_p95 (test_samples.Histogram) ... ok
+test_reject_empty_interval (test_samples.Histogram) ... ok
+test_reject_invalid_bounds_and_wrong_total (test_samples.Histogram) ... ok
+test_reject_missing_or_mismatched_buckets (test_samples.Histogram) ... ok
+test_external_traffic_is_not_subtracted (test_samples.Sampling) ... ok
+test_reject_errors_substituted_for_success (test_samples.Sampling) ... ok
+test_reject_incomplete_gateway_histogram (test_samples.Sampling) ... ok
+test_reject_stale_and_partial_scrapes (test_samples.Sampling) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.002s
+
+OK

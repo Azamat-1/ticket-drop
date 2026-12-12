@@ -1,0 +1,10 @@
+PASS two concurrent tabs, wallet after reload, round 1
+PASS two concurrent tabs, wallet after reload, round 2
+PASS two concurrent tabs, wallet after reload, round 3
+PASS two concurrent tabs, wallet after reload, round 4
+PASS two concurrent tabs, wallet after reload, round 5
+PASS two concurrent tabs, wallet after reload, round 6
+PASS two concurrent tabs, wallet after reload, round 7
+PASS two concurrent tabs, wallet after reload, round 8
+PASS two concurrent tabs, wallet after reload, round 9
+PASS two concurrent tabs, wallet after reload, round 10

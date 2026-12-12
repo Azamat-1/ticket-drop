@@ -1,0 +1,7 @@
+git --all
+11:21PM INF 21 commits scanned.
+11:21PM INF scanned ~722798 bytes (722.80 KB) in 540ms
+11:21PM INF no leaks found
+dir
+11:21PM INF scanned ~2757652 bytes (2.76 MB) in 367ms
+11:21PM INF no leaks found

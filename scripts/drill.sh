@@ -17,7 +17,10 @@ cleanup() {
   docker image rm "$APP_IMAGE" >/dev/null
   if docker image inspect "$pin" >/dev/null 2>&1; then docker image rm "$pin" >/dev/null; fi
 }
-docker compose pull db
+db_image=$(docker compose config --images db)
+if ! docker image inspect "$db_image" >/dev/null 2>&1; then
+  docker compose pull db
+fi
 docker image tag "$base" "$APP_IMAGE"
 trap cleanup EXIT
 docker compose up -d --pull never --wait --wait-timeout 45 api

@@ -364,6 +364,158 @@ func TestIntegrationConcurrentReplayAndCancel(t *testing.T) {
 	}
 }
 
+// Start a competing payment after ON CONFLICT has found the original hold,
+// before the replay reads it. A payment started sooner can block the INSERT.
+type replayHook func()
+
+func (hook replayHook) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(q.SQL, "WHERE key_hash=$1") {
+		hook()
+	}
+	return ctx
+}
+
+func (replayHook) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// Advance the test replica's clock at an exact transaction boundary. Sequence
+// changes are visible even to a blocked statement and survive a rollback.
+func installTestClock(t *testing.T, api *Server, hook replayHook) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := api.db.pool.Exec(ctx, `
+		CREATE SEQUENCE test_clock;
+		CREATE FUNCTION clock_timestamp() RETURNS timestamptz LANGUAGE SQL VOLATILE AS $$
+			SELECT pg_catalog.clock_timestamp() + CASE WHEN is_called THEN interval '1 hour' ELSE interval '0' END
+			FROM test_clock
+		$$`); err != nil {
+		t.Fatal(err)
+	}
+	cfg := api.db.pool.Config()
+	// Resolve the local clock only on this replica, in its disposable schema.
+	cfg.ConnConfig.RuntimeParams["search_path"] += ",pg_catalog"
+	if hook != nil {
+		cfg.ConnConfig.RuntimeParams["lock_timeout"] = "50ms"
+		cfg.ConnConfig.Tracer = hook
+	}
+	reader, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reader.Close)
+	api.db.pool = reader
+}
+
+func pendingSale(t *testing.T, pool *pgxpool.Pool, id string) (pgx.Tx, string) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	var ticketID string
+	if err := tx.QueryRow(ctx, `UPDATE holds SET status='sold',ticket_id=gen_random_uuid()
+		WHERE id=$1 AND status='held' AND expires_at > clock_timestamp() RETURNING ticket_id`, id).Scan(&ticketID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT nextval('test_clock')"); err != nil {
+		t.Fatal(err)
+	}
+	return tx, ticketID
+}
+
+func TestIntegrationRecoveryDuringPayment(t *testing.T) {
+	for _, want := range []string{"sold", "expired"} {
+		t.Run(want, func(t *testing.T) {
+			s := replicas(t)
+			ctx := t.Context()
+			key := rand.Text()
+			const body = `{"event_id":"neon","seat_id":"A1"}`
+			h := decode[hold](t, send(s[0], "POST", "/api/holds", key, body), 201)
+			path := "/api/holds/" + h.ID
+			var payment pgx.Tx
+			var ticketID string
+			installTestClock(t, s[1], func() {
+				if payment == nil {
+					payment, ticketID = pendingSale(t, s[0].db.pool, h.ID)
+				}
+			})
+
+			// A retryable failure keeps the browser's recovery key. Reporting an
+			// expired hold here would discard it before the payment is settled.
+			replay := send(s[1], "POST", "/api/holds", key, body)
+			if payment == nil {
+				t.Fatal("replay did not reach the lookup")
+			}
+			expect(t, replay, 503, "database_unavailable")
+			expect(t, send(s[1], "GET", path, key, ""), 503, "database_unavailable")
+
+			var err error
+			if want == "sold" {
+				err = payment.Commit(ctx)
+			} else {
+				err = payment.Rollback(ctx)
+				ticketID = ""
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range []*httptest.ResponseRecorder{
+				send(s[1], "GET", path, key, ""),
+				send(s[1], "POST", "/api/holds", key, body),
+			} {
+				got := decode[hold](t, w, 200)
+				if got.ID != h.ID || got.Status != want || got.TicketID != ticketID {
+					t.Fatalf("incorrect recovery after payment: %+v", got)
+				}
+			}
+		})
+	}
+}
+
+func TestIntegrationExpiryWhileWaitingForReader(t *testing.T) {
+	s := replicas(t)
+	installTestClock(t, s[1], nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	buyKey, cancelKey := rand.Text(), rand.Text()
+	buy := decode[hold](t, send(s[0], "POST", "/api/holds", buyKey, `{"event_id":"neon","seat_id":"A1"}`), 201)
+	drop := decode[hold](t, send(s[0], "POST", "/api/holds", cancelKey, `{"event_id":"neon","seat_id":"A2"}`), 201)
+	reader, err := s[0].db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback(context.Background())
+	if _, err := reader.Exec(ctx, "SELECT id FROM holds FOR SHARE"); err != nil {
+		t.Fatal(err)
+	}
+	paid, canceled := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() { paid <- send(s[1], "POST", "/api/holds/"+buy.ID+"/confirm", buyKey, "") }()
+	go func() { canceled <- send(s[1], "DELETE", "/api/holds/"+drop.ID, cancelKey, "") }()
+
+	// Wait for both writers to reach the row locks before passing the deadline.
+	for {
+		var waiting int
+		if err := reader.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted
+			AND transactionid IN (SELECT transactionid FROM pg_locks WHERE pid=pg_backend_pid() AND granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting == 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := reader.Exec(ctx, "SELECT nextval('test_clock')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for method, w := range map[string]*httptest.ResponseRecorder{"confirm": <-paid, "cancel": <-canceled} {
+		t.Run(method, func(t *testing.T) { expect(t, w, 409, "hold_expired") })
+	}
+}
+
 func TestIntegrationMissingInventory(t *testing.T) {
 	s := replicas(t)
 	if _, err := s[0].db.pool.Exec(t.Context(), "DELETE FROM seats WHERE event_id='neon' AND seat_id='H12'"); err != nil {

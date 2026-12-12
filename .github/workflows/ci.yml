@@ -96,7 +96,7 @@ jobs:
           ./scripts/smoke.sh | tee dist/smoke.txt
           ./scripts/observability.sh | tee dist/observability.txt
           curl -fsS http://127.0.0.1:8080/health | jq -e --arg rev "$REVISION" '.revision == $rev'
-      - name: Browser booking and REST ticket verification
+      - name: Browser booking and QR verification
         working-directory: web
         run: CHROME_BIN="$(command -v google-chrome)" npm run test:e2e
       - name: Reject a faulty canary, recover API and rehearse image rollback

@@ -1,0 +1,2 @@
+PASS Grafana dashboard (14 panels), Prometheus (3 targets), Alertmanager and Loki readiness
+PASS gateway request 710e03fa11219dd016a96b4f found in Loki

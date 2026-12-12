@@ -123,8 +123,9 @@ func (s store) reserve(ctx context.Context, sel selection, hash []byte) (hold, b
 
 		// A separate READ COMMITTED statement sees a competing transaction that
 		// committed while our insert was waiting for the unique index.
+		// As in get, wait for any subsequent payment before reporting expiry.
 		result, err = readHold(tx.QueryRow(ctx, `SELECT `+holdFields+`
-			FROM holds JOIN seats USING(event_id,seat_id) WHERE key_hash=$1`, hash))
+			FROM holds JOIN seats USING(event_id,seat_id) WHERE key_hash=$1 FOR SHARE OF holds`, hash))
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A miss may mean a missing inventory row, not a competing buyer.
 			var exists bool
@@ -149,22 +150,29 @@ func (s store) reserve(ctx context.Context, sel selection, hash []byte) (hold, b
 }
 
 func (s store) get(ctx context.Context, id string, hash []byte) (hold, error) {
+	// A plain snapshot can show an expired hold while a sale is committing.
+	// The browser discards its recovery key on expiry, so wait for the writer.
 	return readHold(s.pool.QueryRow(ctx, `SELECT `+holdFields+`
-		FROM holds JOIN seats USING(event_id,seat_id) WHERE id=$1 AND key_hash=$2 AND (event_id<>'lab' OR $3)`, id, hash, s.lab))
+		FROM holds JOIN seats USING(event_id,seat_id) WHERE id=$1 AND key_hash=$2 AND (event_id<>'lab' OR $3)
+		FOR SHARE OF holds`, id, hash, s.lab))
 }
 
-// finish transitions a still-valid hold exactly once. PostgreSQL rechecks the
-// conditions after a concurrent update unlocks the row. Only the winner can
-// create a ticket, and a retry gets the previously issued ticket.
+// Lock before checking the deadline. A reader can delay an UPDATE without
+// changing the row, in which case PostgreSQL need not recheck its predicates.
+// Only the winner can create a ticket, and retries recover the same ticket.
 func (s store) finish(ctx context.Context, id string, hash []byte, confirm bool) (hold, error) {
 	next := "released"
 	if confirm {
 		next = "sold"
 	}
-	h, err := readHold(s.pool.QueryRow(ctx, `WITH changed AS (
-		UPDATE holds SET status=$3, ticket_id=CASE WHEN $3='sold' THEN gen_random_uuid() END
-		WHERE id=$1 AND key_hash=$2 AND status='held' AND expires_at > clock_timestamp() AND (event_id<>'lab' OR $4)
-		RETURNING *
+	h, err := readHold(s.pool.QueryRow(ctx, `WITH locked AS MATERIALIZED (
+		SELECT id,expires_at FROM holds
+		WHERE id=$1 AND key_hash=$2 AND status='held' AND (event_id<>'lab' OR $4)
+		FOR UPDATE
+	), changed AS (
+		UPDATE holds h SET status=$3, ticket_id=CASE WHEN $3='sold' THEN gen_random_uuid() END
+		FROM locked WHERE h.id=locked.id AND locked.expires_at > clock_timestamp()
+		RETURNING h.*
 	) SELECT `+holdFields+` FROM changed JOIN seats USING(event_id,seat_id)`, id, hash, next, s.lab))
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return h, err

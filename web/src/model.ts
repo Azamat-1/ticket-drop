@@ -31,7 +31,7 @@ export function validID(value: unknown): value is string {
 function validPrice(value: number) {
   return Number.isSafeInteger(value) && value > 0
 }
-function validTicket(ticket: Ticket | null): ticket is Ticket {
+export function validTicket(ticket: Ticket | null): ticket is Ticket {
   return !!ticket && ticket.status === 'sold' && !!byID(ticket.event_id) && validSeat(ticket.seat_id)
     && validID(ticket.ticket_id) && validPrice(ticket.price)
 }
@@ -59,7 +59,7 @@ export function message(error: unknown) {
   return 'Нет ответа от сервера. Проверьте соединение и повторите попытку.'
 }
 
-// UUIDs are also proof of ownership. Do not put them into the URL or logs.
+// UUIDs are also proof of ownership. Do not put them into the URL, logs or QR.
 export function newKey() {
   if (crypto.randomUUID) return crypto.randomUUID()
   // crypto.randomUUID is unavailable over HTTP when testing on a phone on the LAN.
@@ -123,11 +123,84 @@ export async function accessHold(reservation: Reservation, action: 'check' | 'ca
   return result
 }
 
-const pendingHold = 'ticketdrop.reservation'
+const storage = { legacy: 'ticketdrop.tickets', prefix: 'ticketdrop.ticket.', hold: 'ticketdrop.reservation' }
+const unsaved = new Map<string, Ticket>()
+
+function storedTickets(source: 'localStorage' | 'sessionStorage') {
+  const tickets: { ticket: Ticket; saved: number }[] = []
+  try {
+    const store = window[source]
+    for (const key of Object.keys(store)) {
+      if (!key.startsWith(storage.prefix)) continue
+      try {
+        const item = JSON.parse(store.getItem(key) || 'null')
+        if (validTicket(item?.ticket) && key === storage.prefix + item.ticket.ticket_id.toLowerCase()
+            && Number.isFinite(item.saved)) tickets.push(item)
+      } catch { /* A damaged record must not hide the rest of the wallet. */ }
+    }
+    // Earlier versions saved one list. Keep it intact for existing users.
+    const legacy = JSON.parse(store.getItem(storage.legacy) || '[]')
+    if (Array.isArray(legacy)) {
+      for (const ticket of legacy) if (validTicket(ticket)) tickets.push({ ticket, saved: 0 })
+    }
+  } catch { /* Storage may be blocked or the old list malformed. */ }
+  return tickets
+}
+
+export function readTickets(): Ticket[] {
+  const copies = [...storedTickets('sessionStorage'), ...storedTickets('localStorage')]
+  const tickets = new Map(unsaved)
+  for (const { ticket } of copies.sort((a, b) => b.saved - a.saved)) {
+    const id = ticket.ticket_id.toLowerCase()
+    if (!tickets.has(id)) tickets.set(id, ticket)
+  }
+  return [...tickets.values()]
+}
+
+function writeTicket(store: Storage, key: string, ticket: Ticket, saved: number) {
+  const value = JSON.stringify({ ticket, saved })
+  store.setItem(key, value)
+  if (store.getItem(key) !== value) throw new Error('Wallet record unavailable')
+}
+
+// The next successful purchase also recovers earlier temporary receipts.
+// Never replace a newer durable record with a cached copy.
+function recoverTemporaryTickets() {
+  const temporary = [...unsaved.values()].map(ticket => ({ ticket, saved: 0 }))
+  for (const { ticket, saved } of [...temporary, ...storedTickets('sessionStorage')]) {
+    const id = ticket.ticket_id.toLowerCase()
+    const key = storage.prefix + id
+    try {
+      if (localStorage.getItem(key) === null) writeTicket(localStorage, key, ticket, saved)
+      unsaved.delete(id)
+      sessionStorage.removeItem(key)
+    } catch { /* Keep this receipt available in the tab. */ }
+  }
+}
+
+export function saveTicket(ticket: Ticket): boolean {
+  // Independent keys prevent concurrent purchases in different tabs from
+  // overwriting each other, even when storage events arrive late.
+  const id = ticket.ticket_id.toLowerCase()
+  const key = storage.prefix + id
+  const saved = Date.now()
+  try {
+    writeTicket(localStorage, key, ticket, saved)
+  } catch {
+    try {
+      writeTicket(sessionStorage, key, ticket, saved)
+      unsaved.delete(id)
+    } catch { unsaved.set(id, ticket) }
+    return false
+  }
+  unsaved.delete(id)
+  recoverTemporaryTickets()
+  return true
+}
 
 export function readReservation(): Reservation | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(pendingHold) || 'null')
+    const value = JSON.parse(sessionStorage.getItem(storage.hold) || 'null')
     return validID(value?.key) && validSeat(value.seat_id) && byID(value.event_id)
       && (value.id === undefined || validID(value.id)) ? value : null
   } catch { return null }
@@ -135,8 +208,8 @@ export function readReservation(): Reservation | null {
 
 export function saveReservation(value: Reservation | null): boolean {
   try {
-    if (value) sessionStorage.setItem(pendingHold, JSON.stringify(value))
-    else sessionStorage.removeItem(pendingHold)
+    if (value) sessionStorage.setItem(storage.hold, JSON.stringify(value))
+    else sessionStorage.removeItem(storage.hold)
     return true
   } catch { return false }
 }

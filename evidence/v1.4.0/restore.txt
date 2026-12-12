@@ -1,0 +1,9 @@
+UTC 2026-12-12T20:17:55Z
+Source API: neon A1 reserved (201), confirmed (200), ticket issued
+pg_dump custom archive bytes: 7450
+Target: clean database recovered, no holds table
+Source API stopped and new source database connections disabled
+pg_restore: 1 row, exactly 1 sold seat neon A1
+Time from pg_restore start through API checks: 7 s
+Recovered API: same ticket (200), idempotent confirmation (200), second buyer rejected (409 seat_taken)
+PASS: one sale, unchanged ticket, no duplicate after restore
