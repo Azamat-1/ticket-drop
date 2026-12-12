@@ -80,6 +80,9 @@ function validMap(status, body) {
 
 export default function () {
   const i = exec.scenario.iterationInTest;
+  // A delayed final scheduler tick must never start an extra purchase.
+  // The thresholds still reject missed launches and unexpected HTTP counts.
+  if ((profile === 'purchase' && i >= 60) || (profile === 'browse' && i >= 1800)) return;
   if (burst) {
     // Aligned bursts, not a closed loop in which fast rejections silently
     // increase the offered load. Both modes use exactly the same schedule.

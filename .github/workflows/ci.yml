@@ -50,6 +50,8 @@ jobs:
           set -eo pipefail
           ./scripts/integration.sh | tee dist/tests.txt
           cp coverage.out dist/
+      - name: Check sampling boundaries and traffic isolation
+        run: python3 -B -m unittest discover -s load -v
       - name: Check UI and dependencies
         working-directory: web
         run: |

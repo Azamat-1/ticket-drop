@@ -73,7 +73,11 @@ def prepare(profile):
     return audit(95, 0)
 
 
-def sample(after):
+def sample():
+    # Measure the barrier on Prometheus' own clock. A VM may run ahead of
+    # the k6 host. Require the scrape to include every completed gateway call.
+    expected = request("/control/status")["seen"]
+    after = float(request("/api/v1/query?query=time%28%29", port=9090)["data"]["result"][1])
     # Range selectors return actual scrape timestamps, unlike instant vectors.
     for _ in range(28):
         time.sleep(0.2)
@@ -98,8 +102,9 @@ def sample(after):
             elif "le" in metric:
                 snapshot["buckets"][metric["le"]] = int(float(value))
         require(snapshot["codes"] and snapshot["buckets"], "gateway metrics missing")
-        return snapshot
-    raise RuntimeError("no fresh Prometheus scrape for gateway")
+        if sum(snapshot["codes"].values()) == expected and snapshot["buckets"].get("+Inf") == expected:
+            return snapshot
+    raise RuntimeError(f"no fresh Prometheus scrape matching {expected} completed calls; check other traffic")
 
 
 def compare(before, after, stats):
@@ -128,9 +133,7 @@ def compare(before, after, stats):
 def run(profile, destination):
     print("Running", profile, flush=True)
     initial = prepare(profile)
-    before = sample(time.time())
-    # Allow for small offsets between Docker VM and host clocks.
-    time.sleep(.3)
+    before = sample()
     start = time.time()
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR")}
     env.update(PROFILE=profile, RUN_ID=secrets.token_hex(16), NO_PROXY="*")
@@ -138,7 +141,7 @@ def run(profile, destination):
                               str(ROOT / "load/scenarios.js")], stdout=subprocess.PIPE, env=env,
                              timeout=70, text=True)
     end = time.time()
-    after = sample(end + .3)
+    after = sample()
     summary = json.loads(process.stdout)
     require(process.returncode == 0, f"k6 thresholds failed: {summary}")
     require(summary.get("dropped_iterations", {}).get("count", 0) == 0, "dropped iterations")
