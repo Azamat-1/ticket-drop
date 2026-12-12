@@ -5,7 +5,8 @@ import '@fontsource-variable/manrope'
 import '@fontsource/bebas-neue/latin-400.css'
 import './style.css'
 import { accessHold, byID, HttpError, message, money, newKey, position, readReservation, readTickets, request,
-  saveReservation, saveTickets, shows, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
+  saveReservation, saveTickets, shows, validTicket, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
+import { MotionControl, StageLights } from './Motion'
 import { Poster } from './Poster'
 import { SeatPicker } from './Hall'
 import { Countdown, Dialog, Message, Pass, Progress, Wallet } from './Dialogs'
@@ -28,6 +29,18 @@ function App() {
   const [busy, setBusy] = useState<Action | 'verify' | null>(null)
   const [queue, setQueue] = useState(false)
   const inFlight = useRef(false)
+  const walletButton = useRef<HTMLButtonElement>(null)
+  const focusAfter = useRef<'wallet' | 'seat' | 'show' | 'resume' | null>(null)
+  const lastSeat = useRef('')
+  useEffect(() => {
+    if (panel !== 'none' || busy || !focusAfter.current) return
+    const where = focusAfter.current
+    focusAfter.current = null
+    if (where === 'wallet') walletButton.current?.focus()
+    else if (where === 'show') document.querySelector<HTMLElement>('h1')?.focus({preventScroll: true})
+    else if (where === 'resume') document.querySelector<HTMLButtonElement>('.summary .primary')?.focus()
+    else document.getElementById('seat-' + lastSeat.current)?.focus()
+  }, [panel, busy, show])
 
   useEffect(() => {
     if (!busy) return
@@ -51,6 +64,7 @@ function App() {
   }
 
   function clearBooking() {
+    focusAfter.current = 'seat'
     setReservation(null)
     setHeld(undefined)
     saveReservation(null)
@@ -60,7 +74,8 @@ function App() {
   }
 
   function changeShow(next: Show) {
-    if (busy) return
+    if (busy || reservation) return
+    focusAfter.current = 'show'
     setSeat('')
     setNotice('')
     setShow(next)
@@ -74,6 +89,7 @@ function App() {
   async function update(order: Reservation, action: Action) {
     if (inFlight.current) return
     inFlight.current = true
+    lastSeat.current = order.seat_id
     setBusy(action)
     setNotice('')
     setProblem('')
@@ -125,7 +141,7 @@ function App() {
     setProblem('')
     try {
       const item = await request<Ticket>('tickets/' + encodeURIComponent(id))
-      if (item.status !== 'sold' || !byID(item.event_id)) setProblem('Билет не найден.')
+      if (!validTicket(item) || item.ticket_id.toLowerCase() !== id.toLowerCase()) setProblem('Билет не найден.')
       else setTicket(item)
     } catch (error) {
       setProblem(error instanceof HttpError && [400, 404].includes(error.status)
@@ -134,6 +150,13 @@ function App() {
   }
 
   function close() {
+    if (busy) return
+    if (panel === 'booking') {
+      focusAfter.current = 'resume'
+      setNotice('Проверьте статус текущей брони перед новой покупкой.')
+    } else if (panel !== 'pass' || focusAfter.current !== 'seat') {
+      focusAfter.current = 'wallet'
+    }
     setPanel('none')
     setProblem('')
     if (panel === 'verify') {
@@ -144,29 +167,34 @@ function App() {
 
   const code = new URLSearchParams(location.search).get('ticket')
   return <>
+    <StageLights />
     <header>
       <a className="brand" href="/" aria-label="Ticket Drop, на главную">
         <img src="/mark.svg" width={36} height={34} alt="" />TICKET DROP
       </a>
       <nav aria-label="Меню">
+        <MotionControl />
         <a className="ops" href="/ops/" aria-label="Центр управления" title="Центр управления">
           <Activity size={18} /><span>Центр управления</span>
         </a>
-        <button className="secondary" disabled={!!busy} onClick={() => setPanel('wallet')}>
-          <TicketIcon size={18} />Мои билеты{tickets.length > 0 && <b>{tickets.length}</b>}
+        <button ref={walletButton} className="secondary wallet" aria-label="Мои билеты" disabled={!!busy} onClick={() => setPanel('wallet')}>
+          <TicketIcon size={18} /><span>Мои билеты</span>{tickets.length > 0 && <b>{tickets.length}</b>}
         </button>
       </nav>
     </header>
     <main>
-      <Poster show={show} select={changeShow} />
+      <Poster locked={!!busy || !!reservation} show={show} select={changeShow} />
       <SeatPicker key={show.id} show={show} selected={seat} select={select} locked={!!busy}
         reserve={seat_id => update({ key: newKey(), event_id: show.id, seat_id }, 'check')}
+        pending={reservation && !busy && panel === 'none'
+          ? { seat: reservation.seat_id, resume: () => update(reservation, 'check') } : undefined}
         queue={queue} notice={notice} revision={revision} />
     </main>
     <footer>Учебная афиша. Все события вымышлены, оплата без списаний.</footer>
 
     {panel === 'booking' && reservation &&
-      <Dialog title={held ? 'Место забронировано' : 'Проверяем бронь'}>
+      <Dialog title={problem ? 'Уточните статус брони' : held ? 'Место забронировано' : 'Проверяем бронь'}
+        close={busy ? undefined : close}>
         {held && <>
           <Countdown until={held.expires_at} onEnd={() => {
             if (!problem && !busy) void update(reservation, 'check')
@@ -186,10 +214,7 @@ function App() {
               {!held || problem ? 'Проверить статус' : 'Оплатить ' + money(held.price)} <ArrowRight size={19} />
             </button>
             {held && <button className="cancel" onClick={() => update(reservation, 'cancel')}>Отменить бронь</button>}
-            {!held && problem && <button className="cancel" onClick={() => {
-              clearBooking()
-              setNotice('Если место забронировалось, оно освободится автоматически.')
-            }}>Вернуться к схеме</button>}
+            {problem && <button className="cancel" onClick={close}>Вернуться к схеме</button>}
           </>}
       </Dialog>}
 

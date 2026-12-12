@@ -7,14 +7,36 @@ export const shows = [
 export type Show = typeof shows[number]
 export const byID = (id: string) => shows.find(show => show.id === id)
 export const venue = 'Казань, зал «Волна»'
-export const money = (value: number) => new Intl.NumberFormat('ru-RU').format(value) + ' ₽'
+const currency = new Intl.NumberFormat('ru-RU')
+export const money = (value: number) => currency.format(value) + ' ₽'
 export const position = (id: string) => 'Ряд ' + id[0] + ', место ' + id.slice(1)
 
 export type Seat = { id: string; price: number; status: 'free' | 'held' | 'sold' }
 export type Hall = { event_id: string; seats: Seat[]; updated_at: string }
 export type Ticket = { ticket_id: string; seat_id: string; event_id: string; price: number; status: 'sold' }
-export type Hold = Omit<Ticket, 'status' | 'ticket_id'> & { id: string; expires_at: string; status: 'held' | 'expired' | 'released' } | Ticket
+export type Hold = Omit<Ticket, 'status' | 'ticket_id'> & { id: string; expires_at: string; status: 'held' | 'expired' | 'released' } | (Ticket & { id: string })
 export type Reservation = { key: string; id?: string; event_id: string; seat_id: string }
+
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+const seatID = /^[A-H](?:[1-9]|1[0-2])$/
+function validSeat(value: unknown): value is string {
+  return typeof value === 'string' && seatID.test(value)
+}
+function validID(value: unknown): value is string {
+  return typeof value === 'string' && uuid.test(value)
+}
+function validPrice(value: number) {
+  return Number.isSafeInteger(value) && value > 0
+}
+export function validTicket(ticket: Ticket | null): ticket is Ticket {
+  return !!ticket && ticket.status === 'sold' && !!byID(ticket.event_id) && validSeat(ticket.seat_id)
+    && validID(ticket.ticket_id) && validPrice(ticket.price)
+}
+export function validHall(data: Hall, show: Show) {
+  return data?.event_id === show.id && Array.isArray(data.seats) && data.seats.length === 96
+    && data.seats.every(s => validSeat(s?.id) && ['held', 'sold', 'free'].includes(s.status) && validPrice(s.price))
+    && new Set(data.seats.map(s => s.id)).size === 96
+}
 
 export class HttpError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -59,33 +81,50 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     const skew = server - Date.now()
     clockOffset = Math.abs(skew) > 1000 ? skew : 0
   }
-  if (res.status === 204) return undefined as T
+  if (res.status === 204 && options.method === 'DELETE') return undefined as T
   const body = await res.json().catch(() => null)
   if (!res.ok) throw new HttpError(res.status, body?.code || 'unknown')
-  if (!body) throw new Error('Unexpected response')
+  if (!body || options.method === 'DELETE') throw new Error('Unexpected response')
   return body
 }
 
-export function accessHold(reservation: Reservation, action: 'check' | 'cancel' | 'buy') {
+export async function accessHold(reservation: Reservation, action: 'check' | 'cancel' | 'buy'): Promise<Hold | void> {
   const { key, id, event_id, seat_id } = reservation
   const headers = { 'Idempotency-Key': key }
+  let result: Hold
   if (!id) {
-    return request<Hold>('holds', {
+    result = await request<Hold>('holds', {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ event_id, seat_id }),
     })
+  } else {
+    const path = 'holds/' + encodeURIComponent(id)
+    if (action === 'cancel') {
+      try {
+        await request<void>(path, { method: 'DELETE', headers })
+        return
+      } catch (error) {
+        // A successful payment may have lost its response. Recover the ticket below.
+        if (!(error instanceof HttpError && error.status === 409 && error.code === 'already_sold')) throw error
+      }
+    }
+    result = action === 'buy'
+      ? await request<Hold>(path + '/confirm', { method: 'POST', headers })
+      : await request<Hold>(path, { headers })
   }
-  const path = 'holds/' + encodeURIComponent(id)
-  if (action === 'cancel') return request<void>(path, { method: 'DELETE', headers })
-  if (action === 'buy') return request<Hold>(path + '/confirm', { method: 'POST', headers })
-  return request<Hold>(path, { headers })
+  if (!validID(result.id) || (id && result.id !== id) || result.seat_id !== seat_id || result.event_id !== event_id || !validPrice(result.price) ||
+      (result.status === 'sold' ? !validTicket(result) :
+        !['held', 'expired', 'released'].includes(result.status) || !Number.isFinite(Date.parse(result.expires_at)))) {
+    throw new Error('Invalid hold response')
+  }
+  return result
 }
 
 const storage = { tickets: 'ticketdrop.tickets', hold: 'ticketdrop.reservation' }
 export function readTickets(): Ticket[] {
   try {
     const items = JSON.parse(localStorage.getItem(storage.tickets) || '[]')
-    return items.filter((t: Ticket) => t.status === 'sold' && byID(t.event_id) && t.ticket_id && t.seat_id)
+    return Array.isArray(items) ? items.filter(validTicket) : []
   } catch { return [] }
 }
 
@@ -97,7 +136,8 @@ export function saveTickets(tickets: Ticket[]) {
 export function readReservation(): Reservation | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(storage.hold) || 'null')
-    return value?.key && value?.seat_id && byID(value.event_id) ? value : null
+    return validID(value?.key) && validSeat(value.seat_id) && byID(value.event_id)
+      && (value.id === undefined || validID(value.id)) ? value : null
   } catch { return null }
 }
 

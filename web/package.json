@@ -1,6 +1,6 @@
 {
   "name": "ticket-drop",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
     "preview": "vite preview",
-    "test:e2e": "node tests/booking.mjs"
+    "test:e2e": "node tests/booking.mjs && node tests/recovery.mjs && node tests/motion.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.2",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BadgeCheck, ChevronRight, CircleAlert, Clock3, Copy, LoaderCircle, Printer, Ticket as TicketIcon, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Artwork } from './Poster'
@@ -6,7 +6,7 @@ import { byID, money, position, serverTime, venue, type Ticket } from './model'
 
 export function Dialog({ title, close, children }: { title: string; close?: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()
@@ -39,11 +39,14 @@ export function Pass({ ticket, verified }: { ticket: Ticket; verified: boolean }
   const url = location.origin + '/?ticket=' + encodeURIComponent(ticket.ticket_id)
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
+  const copiedTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
   async function copy() {
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
-      window.setTimeout(() => setCopied(false), 2500)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 2500)
     } catch { setManual(true) }
   }
   return <>
@@ -87,13 +90,13 @@ export function Wallet({ tickets, choose }: { tickets: Ticket[]; choose: (ticket
           <ChevronRight size={18} />
         </button>
       })}
-    <p className="hint">Билеты сохраняются только в этом браузере. Сохраните PDF или ссылку для другого устройства.</p>
+    <p className="hint">Билеты сохраняются только в этом браузере. Для другого устройства сохраните PDF. Локальная ссылка работает на этом компьютере.</p>
   </>
 }
 
 export function Countdown({ until, onEnd }: { until: string; onEnd: () => void }) {
   const [time, setTime] = useState(serverTime)
-  const remaining = Math.max(0, Math.floor((Date.parse(until) - time) / 1000))
+  const remaining = Math.max(0, Math.ceil((Date.parse(until) - time) / 1000))
   useEffect(() => {
     const interval = window.setInterval(() => setTime(serverTime()), 500)
     return () => clearInterval(interval)

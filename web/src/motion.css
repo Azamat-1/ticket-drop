@@ -1,0 +1,111 @@
+.motion {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  flex: none;
+  border: 1px solid #ffffff35;
+  border-radius: 50%;
+  background: #10131b73;
+  color: #dfe6f8;
+}
+.motion:is(:hover,:focus-visible) { background: #ffffff1c; color: white; }
+.motion::after {
+  content: attr(aria-label);
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  padding: 7px 12px;
+  white-space: nowrap;
+  border-radius: 8px;
+  background: #292c34;
+  font: 650 12px 'Manrope Variable', sans-serif;
+}
+@media (hover: hover) { .motion:hover::after { opacity: 1; transition: opacity .18s .35s; } }
+.motion:focus-visible::after { opacity: 1; }
+@media (max-width: 600px) { .motion { width: 32px; height: 32px; } }
+@media (max-width: 380px) { .motion { width: 30px; height: 30px; } }
+
+:root { --ray: 51 117 255; --edge: 106 206 255; }
+:root:has(.cover.orbit) { --ray: 144 73 255; --edge: 208 148 255; }
+:root:has(.cover.pulse) { --ray: 255 68 35; --edge: 255 162 94; }
+.rig {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  inset: 0;
+  z-index: -1;
+  color: rgb(var(--ray));
+  background:
+    radial-gradient(ellipse 67% 58% at 18% -9%, rgb(var(--ray) / .29), transparent 75%),
+    radial-gradient(ellipse 55% 76% at 105% 75%, rgb(var(--ray) / .18), transparent 72%),
+    #090c13;
+  transition: color .6s;
+}
+.beam {
+  position: absolute;
+  top: -4%;
+  width: 102%;
+  height: 112%;
+  transform-origin: 50% 0;
+  background: conic-gradient(from 145deg at 50% 0%,
+    transparent 0deg, currentColor 14deg, transparent 17deg,
+    currentColor 25deg, transparent 27deg, transparent 41deg, currentColor 46deg, transparent 61deg);
+  mask-image: linear-gradient(black, transparent 84%);
+  opacity: .21;
+  animation: spotlight 12s ease-in-out infinite alternate;
+}
+.west { left: -36%; }
+.east { right: -39%; animation-delay: -7s; animation-duration: 16s; }
+@keyframes spotlight {
+  from { transform: rotate(-18deg); opacity: .18; }
+  to { transform: rotate(23deg); opacity: .32; }
+}
+.dust {
+  position: absolute;
+  inset: -160px -54px 0;
+  background-image: radial-gradient(circle, #d3eeffbd .8px, transparent 1.6px),
+    radial-gradient(circle, rgb(var(--edge) / .7) 1px, transparent 2px),
+    radial-gradient(circle, rgb(var(--edge) / .5) .8px, transparent 1.2px);
+  background-size: 179px 137px, 281px 223px, 131px 101px;
+  background-position: 25px 0, 117px 36px, 0 79px;
+  mask-image: linear-gradient(100deg, #0009, #0003 40%, #0007);
+  animation: drift 19s linear infinite alternate;
+}
+@keyframes drift { from { transform: translate(-28px, 148px); } to { transform: translate(34px, 0); } }
+.rig svg {
+  position: absolute;
+  width: 114%; height: clamp(126px, 21vh, 300px);
+  left: -7%; bottom: -3%;
+  stroke: currentColor;
+  stroke-width: .9;
+  fill: none;
+  opacity: .34;
+  animation: tide 8s ease-in-out infinite alternate;
+}
+@keyframes tide {
+  from { transform: translate(-4%, 6%) skewY(-2deg); }
+  to { transform: translate(4%, -10%) skewY(1.5deg); }
+}
+@media (max-width: 560px) {
+  .rig { mask-image: linear-gradient(black, #0006 48%, #0005 88%, black); }
+  .rig svg { height: 86px; opacity: .26; }
+}
+:root[data-hidden] *, :root[data-hidden] *::before, :root[data-hidden] *::after,
+body:has(dialog[open]) :is(.rig *, .stage *, .cover .art),
+body:has(dialog[open]) .live i::after, body:has(dialog[open]) .stage::before {
+  animation-play-state: paused !important;
+}
+:root[data-motion=off] dialog::backdrop, :root[data-motion=off] *, :root[data-motion=off] *::before, :root[data-motion=off] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media print {
+  .motion, .rig { display: none; }
+  dialog::backdrop, *, *::before, *::after { animation: none !important; transition: none !important; }
+}
