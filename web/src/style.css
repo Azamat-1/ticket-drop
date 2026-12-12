@@ -62,10 +62,10 @@ footer { color: #91929b; text-align: center; padding: 24px 8px; font-size: 12px;
 
 .poster { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .cover, .thumb, .pass-top { position: relative; overflow: hidden; isolation: isolate; }
-.neon { background: #102116; }
+.neon { background: #03184b; }
 .orbit { background: linear-gradient(145deg, #693bd0, #130835 60%, #1c1840); }
 .pulse { background: linear-gradient(45deg, #11070e, #651217 60%, #ff4d28); }
-.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 40%; z-index: -2; }
+.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 80% 40%; z-index: -2; }
 .cover {
   border-radius: var(--round);
   flex: 1;
@@ -95,6 +95,10 @@ footer { color: #91929b; text-align: center; padding: 24px 8px; font-size: 12px;
   letter-spacing: .02em;
 }
 h1 { font: 400 26.5cqw/.88 var(--display); color: white; letter-spacing: -.017em; }
+.cover.neon h1 { text-shadow: 0 3px 26px #00094299; }
+@media (min-width: 821px) {
+  .cover.neon::before { background: linear-gradient(0deg, #060912fb, #070e23d6 20%, #04113460 42%, transparent 56%); }
+}
 .cover h3 { font-size: clamp(19px, 5.2cqw, 27px); letter-spacing: -.035em; font-weight: 750; margin-top: 1px; }
 .cover-info p { display: flex; gap: 10px; align-items: center; font-size: 15px; color: #eeeef0; }
 .cover-info p:first-of-type { margin: 23px 0 10px; }
@@ -265,7 +269,7 @@ dialog .primary, .cancel { width: 100%; }
 .pass-top { display: flex; flex-direction: column; padding: 22px; color: white; font-size: 14px; gap: 3px; }
 .pass-top strong { font: 400 50px/1 var(--display); }
 .pass-top::before { background: linear-gradient(90deg, #0e0f11e8, #0d0d10a6 42%, #0000); }
-.pass-top .art { object-position: center 20%; }
+.pass-top .art { object-position: center 27%; }
 .pass-data { display: flex; padding: 16px 24px; justify-content: space-between; border-bottom: 2px dashed #d5d6d7; }
 .pass-data small { color: #61636b; }
 .pass-data b { font-size: 22px; }
