@@ -1,0 +1,90 @@
+// Run only against a disposable local stack. A successful test sells one demo seat.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8080/')
+assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname), 'Expected a local test server')
+assert.ok(process.env.CI === 'true' || process.env.E2E_ALLOW_PURCHASE === '1',
+  'Use a fresh test stack and set E2E_ALLOW_PURCHASE=1 for one demo purchase')
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined })
+const errors = []
+const button = (page, name) => page.getByRole('button', { name })
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(15000)
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(base.href)
+  await page.locator('.seat[data-price]').first().waitFor()
+  assert.equal(await page.locator('.seat').count(), 96)
+  assert.equal(await button(page, 'Забронировать').isDisabled(), true)
+  assert.equal(await page.locator('a[href="/ops/"]').count(), 1)
+
+  for (const name of ['ORBIT', 'PULSE', 'NEON TIDE']) {
+    await button(page, 'Выбрать концерт ' + name).click()
+    await page.getByRole('heading', { name, exact: true }).waitFor()
+    await page.locator('.seat[data-price]').first().waitFor()
+  }
+
+  const first = page.locator('.seat[data-price]').first()
+  const id = await first.getAttribute('id')
+  const seat = page.locator('#' + id)
+  await seat.focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await seat.getAttribute('aria-pressed'), 'true')
+  await button(page, 'Забронировать').click()
+  await page.getByRole('timer').waitFor()
+  await page.reload()
+  await page.getByRole('timer').waitFor()
+  await button(page, 'Отменить бронь').click()
+  await page.getByText('Бронь отменена.').waitFor()
+  await page.locator('#' + id + '[data-price]').waitFor()
+  console.log('PASS — three events, 96 seats, keyboard, reload, cancellation')
+
+  // Drop a real response after commit. A retry must return the very same hold.
+  let original
+  await page.route('**/api/holds', async route => {
+    const response = await route.fetch()
+    original = await response.json()
+    await route.abort()
+  }, { times: 1 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await seat.click()
+  await button(page, 'Забронировать').click()
+  await button(page, 'Проверить статус').waitFor()
+  assert.equal(original.status, 'held')
+  const replay = page.waitForResponse(res => res.url().endsWith('/api/holds'))
+  await button(page, 'Проверить статус').click()
+  const response = await replay
+  assert.equal(response.status(), 200)
+  assert.equal((await response.json()).id, original.id)
+  await page.getByRole('timer').waitFor()
+  console.log('PASS — dropped response, idempotent recovery')
+
+  await button(page, /Оплатить/).click()
+  await page.getByRole('heading', { name: 'Ваш билет' }).waitFor()
+  const passLink = page.getByRole('link', { name: 'Проверить билет' })
+  const url = new URL(await passLink.getAttribute('href'))
+  assert.equal(url.origin, base.origin)
+  assert.deepEqual([...url.searchParams.keys()], ['ticket'])
+  assert.ok(url.searchParams.get('ticket'))
+  assert.ok(await page.locator('.pass-code svg').isVisible())
+  await button(page, 'Закрыть').click()
+  await page.reload()
+  await button(page, /Мои билеты/).click()
+  await page.locator('.wallet-item').click()
+  assert.equal(await passLink.getAttribute('href'), url.href)
+
+  const visitor = await browser.newPage()
+  visitor.on('pageerror', error => errors.push(error.message))
+  await visitor.goto(url.href)
+  await visitor.getByText('Билет действителен').waitFor()
+  await visitor.goto(base.origin + '/?ticket=invalid')
+  await visitor.getByText(/Билет не найден/).waitFor()
+  assert.deepEqual(errors, [])
+  console.log('PASS — mobile payment, QR link, saved ticket, public verification and invalid code')
+} finally {
+  await browser.close()
+}

@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1500ms
+  evaluation_interval: 2s
+rule_files:
+  - rules.yml
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+scrape_configs:
+  - job_name: ticketdrop
+    static_configs:
+      - targets: ['api:8080', 'standby:8080']
+  - job_name: gateway
+    static_configs:
+      - targets: ['gateway:8080']

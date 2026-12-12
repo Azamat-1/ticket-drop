@@ -1,0 +1,132 @@
+name: ticketdrop
+
+x-db-image: &pg postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+x-build-args: &args
+  VERSION: ${VERSION:-dev}
+  REVISION: ${REVISION:-local}
+x-environment: &env
+  DATABASE_URL_FILE: /run/db/url
+  HOLD_TTL_SECONDS: ${HOLD_TTL_SECONDS:-180}
+  GOMEMLIMIT: 112MiB
+  LAB_ENABLED: "true"
+  LAB_CONTROL: "true"
+x-api: &api
+  image: ${APP_IMAGE:-ticketdrop-api:dev}
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: *env
+  volumes: [db-secret:/run/db:ro]
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  init:
+    image: *pg
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /run/db/password ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /run/db/password
+        fi
+        printf 'postgres://ticket:%s@db:5432/ticket?sslmode=disable' "$$(cat /run/db/password)" > /run/db/url
+        chown 65532:65532 /run/db/url
+    volumes: [db-secret:/run/db]
+  db:
+    image: *pg
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: ticket
+      POSTGRES_DB: ticket
+      POSTGRES_PASSWORD_FILE: /run/db/password
+    volumes:
+      - db-secret:/run/db:ro
+      - inventory:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ticket", "-d", "ticket"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+  api:
+    <<: *api
+    build:
+      context: .
+      target: api
+      args: *args
+  standby:
+    <<: *api
+  candidate:
+    <<: *api
+    environment:
+      <<: *env
+      LAB_CANDIDATE: "true"
+      LAB_CONTROL: "false"
+  gateway:
+    image: ${GATEWAY_IMAGE:-ticketdrop-gateway:dev}
+    pull_policy: never
+    build:
+      context: .
+      target: gateway
+      args: *args
+    depends_on:
+      api: {condition: service_healthy}
+      standby: {condition: service_healthy}
+      candidate: {condition: service_healthy}
+    environment:
+      LAB_ENABLED: "true"
+      GOMEMLIMIT: 128MiB
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - metrics:/prometheus
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=6h]
+    ports: ["127.0.0.1:${PROM_PORT:-9090}:9090"]
+  alertmanager:
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    volumes: [./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+    ports: ["127.0.0.1:${ALERT_PORT:-9093}:9093"]
+  loki:
+    image: grafana/loki:3.6.3@sha256:cd6e176883a90c21755f0315688668991634143423f75bdedfef41441b0fdc3c
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/local-config.yaml:ro
+      - logs:/loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports: ["127.0.0.1:${LOKI_PORT:-3100}:3100"]
+  grafana:
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ticketdrop.json
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_USERS_DEFAULT_LANGUAGE: ru-RU
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+
+volumes:
+  db-secret:
+  inventory:
+  metrics:
+  logs:

@@ -1,0 +1,121 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 2s
+tests:
+  - name: A brief missed scrape does not page. A sustained outage does, then resolves.
+    interval: 2s
+    input_series:
+      - series: 'up{job="ticketdrop",instance="api:8080"}'
+        values: '0 0 1 0 0 0 0 1'
+      - series: 'up{job="ticketdrop",instance="standby:8080"}'
+        values: '1x7'
+      - series: 'up{job="gateway",instance="gateway:8080"}'
+        values: '1 1 1 0 0 0 0 1'
+    alert_rule_test:
+      - {eval_time: 10s, alertname: ReplicaDown, exp_alerts: []}
+      - eval_time: 12s
+        alertname: ReplicaDown
+        exp_alerts:
+          - exp_labels: {job: ticketdrop, instance: 'api:8080', severity: warning}
+            exp_annotations: {summary: 'Нет метрик реплики api:8080'}
+      - eval_time: 12s
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {job: gateway, instance: 'gateway:8080', severity: critical}
+            exp_annotations: {summary: 'Нет метрик шлюза gateway:8080'}
+      - {eval_time: 14s, alertname: ReplicaDown, exp_alerts: []}
+      - {eval_time: 14s, alertname: GatewayDown, exp_alerts: []}
+
+  - name: DatabaseDown requires all reporting replicas to fail
+    interval: 2s
+    input_series:
+      - series: 'ticketdrop_db_up{job="ticketdrop",instance="api:8080"}'
+        values: '0x6'
+      - series: 'ticketdrop_db_up{job="ticketdrop",instance="standby:8080"}'
+        values: '1 1 1 0 0 0 1'
+    alert_rule_test:
+      - {eval_time: 8s, alertname: DatabaseDown, exp_alerts: []}
+      - eval_time: 10s
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 'Ни одна доступная реплика не видит PostgreSQL'}
+      - {eval_time: 12s, alertname: DatabaseDown, exp_alerts: []}
+
+  - name: Slow gateway under traffic. Silence or a fast replica must not create a false signal.
+    interval: 2s
+    input_series:
+      - series: 'ticketdrop_gateway_duration_seconds_bucket{job="gateway",le="0.5"}'
+        values: '0x15'
+      - series: 'ticketdrop_gateway_duration_seconds_bucket{job="gateway",le="1"}'
+        values: '0+10x5 50x10'
+      - series: 'ticketdrop_gateway_duration_seconds_bucket{job="gateway",le="+Inf"}'
+        values: '0+10x5 50x10'
+      - series: 'ticketdrop_http_request_duration_seconds_bucket{job="ticketdrop",le="0.05"}'
+        values: '0+10x15'
+    alert_rule_test:
+      - {eval_time: 6s, alertname: SlowResponses, exp_alerts: []}
+      - eval_time: 8s
+        alertname: SlowResponses
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 'p95 на шлюзе превысил 500 мс'}
+      - {eval_time: 30s, alertname: SlowResponses, exp_alerts: []}
+    promql_expr_test:
+      - expr: ticketdrop:gateway_p95_seconds:20s
+        eval_time: 10s
+        exp_samples:
+          - labels: 'ticketdrop:gateway_p95_seconds:20s{}'
+            value: 0.975
+
+  - name: One replica has a partial snapshot and its last update freezes
+    interval: 2s
+    input_series:
+      - series: 'ticketdrop_seat_map_timestamp_seconds{job="ticketdrop",instance="api:8080",event="neon"}'
+        values: '0x8 18'
+      - series: 'ticketdrop_seat_map_timestamp_seconds{job="ticketdrop",instance="standby:8080",event="neon"}'
+        values: '0+2x9'
+      - series: 'ticketdrop_seat_map_completeness_ratio{job="ticketdrop",instance="api:8080",event="neon"}'
+        values: '1 0.95 0.95 0.95 1x5'
+      - series: 'ticketdrop_seat_map_completeness_ratio{job="ticketdrop",instance="standby:8080",event="neon"}'
+        values: '1x9'
+    alert_rule_test:
+      - {eval_time: 4s, alertname: IncompleteSeatMap, exp_alerts: []}
+      - eval_time: 6s
+        alertname: IncompleteSeatMap
+        exp_alerts:
+          - exp_labels: {event: neon, severity: warning}
+            exp_annotations: {summary: 'Неполная карта мест neon'}
+      - {eval_time: 8s, alertname: IncompleteSeatMap, exp_alerts: []}
+      - {eval_time: 14s, alertname: StaleSeatMap, exp_alerts: []}
+      - eval_time: 16s
+        alertname: StaleSeatMap
+        exp_alerts:
+          - exp_labels: {event: neon, severity: warning}
+            exp_annotations: {summary: 'Карта мест neon старше 10 секунд'}
+      - {eval_time: 18s, alertname: StaleSeatMap, exp_alerts: []}
+
+  - name: A healthy standby covers an API outage, but a broken gateway or database still fails availability
+    interval: 2s
+    input_series:
+      - series: 'up{job="gateway",instance="gateway:8080"}'
+        values: '1 0 1 1'
+      - series: 'up{job="ticketdrop",instance="api:8080"}'
+        values: '0x3'
+      - series: 'up{job="ticketdrop",instance="standby:8080"}'
+        values: '1 1 1 0'
+      - series: 'ticketdrop_db_up{job="ticketdrop",instance="standby:8080"}'
+        values: '1 1 0 stale'
+    promql_expr_test:
+      - expr: ticketdrop:api_available
+        eval_time: 0s
+        exp_samples: [{labels: 'ticketdrop:api_available{}', value: 1}]
+      - expr: ticketdrop:api_available
+        eval_time: 2s
+        exp_samples: [{labels: 'ticketdrop:api_available{}', value: 0}]
+      - expr: ticketdrop:api_available
+        eval_time: 4s
+        exp_samples: [{labels: 'ticketdrop:api_available{}', value: 0}]
+      - expr: ticketdrop:api_available
+        eval_time: 6s
+        exp_samples: [{labels: 'ticketdrop:api_available{}', value: 0}]

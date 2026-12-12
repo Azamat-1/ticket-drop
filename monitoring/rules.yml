@@ -1,0 +1,59 @@
+groups:
+  - name: ticketdrop
+    rules:
+      # Aggregate counter rates before estimating a quantile. Count at the
+      # public gateway only, otherwise every forwarded request is counted twice.
+      - record: ticketdrop:gateway_p95_seconds:20s
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(ticketdrop_gateway_duration_seconds_bucket{job="gateway"}[20s]))
+          )
+      # A scrape of /metrics does not prove that a booking can be written.
+      # Track the public gateway plus one reporting, DB-connected API.
+      - record: ticketdrop:api_available
+        expr: |
+          min(up{job="gateway"}) *
+          max(up{job="ticketdrop"} * on (job, instance) ticketdrop_db_up{job="ticketdrop"})
+          or 0 * min(up{job="gateway"})
+      - alert: ReplicaDown
+        expr: up{job="ticketdrop"} == 0
+        for: 6s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Нет метрик реплики {{ $labels.instance }}'
+      - alert: GatewayDown
+        expr: up{job="gateway"} == 0
+        for: 6s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Нет метрик шлюза {{ $labels.instance }}'
+      - alert: DatabaseDown
+        expr: max(ticketdrop_db_up{job="ticketdrop"}) == 0
+        for: 4s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Ни одна доступная реплика не видит PostgreSQL'
+      - alert: SlowResponses
+        expr: ticketdrop:gateway_p95_seconds:20s > 0.5
+        for: 6s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'p95 на шлюзе превысил 500 мс'
+      - alert: IncompleteSeatMap
+        expr: min by (event) (ticketdrop_seat_map_completeness_ratio{job="ticketdrop"}) < 1
+        for: 4s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Неполная карта мест {{ $labels.event }}'
+      - alert: StaleSeatMap
+        expr: time() - min by (event) (ticketdrop_seat_map_timestamp_seconds{job="ticketdrop"}) > 10
+        for: 4s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Карта мест {{ $labels.event }} старше 10 секунд'
