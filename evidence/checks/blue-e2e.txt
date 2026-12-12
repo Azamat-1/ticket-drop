@@ -1,5 +1,5 @@
 
-> ticket-drop@1.0.2 test:e2e
+> ticket-drop@1.0.3 test:e2e
 > node tests/booking.mjs
 
 PASS — three events, 96 seats, keyboard, reload, cancellation

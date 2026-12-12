@@ -6,7 +6,7 @@
 
 [![Выбор кресла на концерте NEON TIDE](evidence/ui/desktop.png)](evidence/ui/desktop.png)
 
-На витрине можно выбрать место, получить бронь на три минуты, подтвердить покупку и проверить билет по QR-коду. Оплата учебная. События вымышлены. Для афиши NEON TIDE сгенерирован фотореалистичный образ исполнительницы в костюме [Хацунэ Мику](https://piapro.net/intl/en_character.html) © Crypton Future Media, INC. [Мобильная версия](evidence/ui/mobile.png) · [Билет](evidence/ui/ticket.png)
+На витрине можно выбрать место, получить бронь на три минуты, подтвердить покупку и проверить билет по QR-коду. Оплата учебная. События вымышлены. На афише NEON TIDE изображена стилизованная 3D-версия [Хацунэ Мику](https://piapro.net/intl/en_character.html) © Crypton Future Media, INC. [Мобильная версия](evidence/ui/mobile.png) · [Билет](evidence/ui/ticket.png)
 
 ## Запуск
 
