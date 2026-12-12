@@ -1,0 +1,22 @@
+git version 2.50.1 (Apple Git-155)
+Auto-merging default.env
+CONFLICT (content): Merge conflict in default.env
+Automatic merge failed; fix conflicts and then commit the result.
+UU default.env
+HOLD_TTL_SECONDS=120
+HOLD_TTL_SECONDS=180
+HOLD_TTL_SECONDS=30
+  <<<<<<< HEAD
+  HOLD_TTL_SECONDS=180
+  =======
+  HOLD_TTL_SECONDS=30
+  >>>>>>> codex/short-hold
+HOLD_TTL_SECONDS=180
+HOLD_TTL_SECONDS=30
+*   d3a4cde Keep the default and isolate fast expiry in the lab
+|\
+| * a544654 Shorten expiry checks in the lab
+* | 36c1f3e Allow three minutes to confirm a booking
+|/
+* b0ec580 Set initial hold lifetime
+PASS: both lifetimes verified, clean tree, no remote

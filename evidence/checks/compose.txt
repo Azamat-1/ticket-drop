@@ -1,0 +1,19 @@
+Fresh isolated Compose project, loopback ports remapped
+Sat Dec 12 00:11:41 UTC 2026
+$ docker-compose up -d
+{"status":"ready"}
+alertmanager Up 7 seconds
+api Up 5 seconds (healthy)
+candidate Up 5 seconds (healthy)
+db Up 7 seconds (healthy)
+gateway Up Less than a second (health: starting)
+grafana Up 7 seconds
+init Exited (0) 7 seconds ago
+loki Up 7 seconds
+prometheus Up 7 seconds
+standby Up 5 seconds (healthy)
+{"revision":"local","status":"ok","version":"dev"}
+{"events":[{"id":"neon","name":"NEON TIDE","available":96,"total":96},{"id":"orbit","name":"ORBIT","available":96,"total":96},{"id":"pulse","name":"PULSE","available":96,"total":96}]}
+$ docker-compose up -d
+{"status":"ready"}
+PASS

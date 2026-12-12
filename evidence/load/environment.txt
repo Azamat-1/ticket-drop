@@ -1,0 +1,10 @@
+Apple M3 Pro
+Docker resources: 3 CPU, 4094234624 B
+Docker Compose version 5.8.0
+Docker engine 29.5.2 (linux/arm64)
+/ticketdrop-api-1 ticketdrop-api:dev sha256:9b740146d1eac16e4a29f7942d693969c268f5d1d6b00870711543b8941fa247
+/ticketdrop-standby-1 ticketdrop-api:dev sha256:9b740146d1eac16e4a29f7942d693969c268f5d1d6b00870711543b8941fa247
+/ticketdrop-gateway-1 ticketdrop-gateway:dev sha256:9cb1d71dcf0fb5a07b5212c7fd649d0ff5b0bb8905fdbc181c7d35484659004b
+/ticketdrop-db-1 postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+/ticketdrop-prometheus-1 prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9 sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+k6 v2.4.0 (commit/devel, go1.27.4, darwin/arm64)

@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: readers
+spec:
+  parallelism: 2
+  completions: 2
+  activeDeadlineSeconds: 110
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: readers
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 65532
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: read
+          # Reuse wget from the already loaded Alpine image. No database access.
+          image: ticketdrop-postgres:17-alpine
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              end=$(($(date +%s) + 75))
+              count=0
+              while [ "$(date +%s)" -lt "$end" ]; do
+                wget -q -T 3 -O /dev/null http://api:8080/api/events
+                count=$((count + 1))
+                sleep 0.015
+              done
+              echo "GET /api/events: $count successful reads"
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 200m, memory: 32Mi}

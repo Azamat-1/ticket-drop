@@ -1,0 +1,15 @@
+k6 v2.4.0 (commit/devel, go1.27.4, darwin/arm64)
+Running last-seat
+PASS last-seat 1797033759016 1797033759402 {'codes': {'200': 0, '201': 1, '204': 0, '409': 999, '503': 0}, 'p95_ms': 19.759, 'requests': 1000}
+Running browse
+PASS browse 1797033762836 1797033792863 {'codes': {'200': 1800, '201': 0, '204': 0, '409': 0, '503': 0}, 'p95_ms': 2.381, 'requests': 1800}
+Running purchase
+k6 v2.4.0 (commit/devel, go1.27.4, darwin/arm64)
+Running purchase
+PASS purchase 1797033831642 1797033846678 {'codes': {'200': 120, '201': 60, '204': 0, '409': 0, '503': 0}, 'p95_ms': 4.6, 'requests': 180}
+k6 v2.4.0 (commit/devel, go1.27.4, darwin/arm64)
+Running queue-off
+PASS queue-off 1797033849243 1797033854295 {'codes': {'200': 127, '201': 0, '204': 0, '409': 0, '429': 473, '503': 0}, 'p95_ms': 7.955, 'requests': 600}
+k6 v2.4.0 (commit/devel, go1.27.4, darwin/arm64)
+Running queue-on
+PASS queue-on 1797033857176 1797033862221 {'codes': {'200': 600, '201': 0, '204': 0, '409': 0, '429': 0, '503': 0}, 'p95_ms': 27.5, 'requests': 600}

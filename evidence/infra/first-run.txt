@@ -1,0 +1,40 @@
+Проверка изолированного стенда, 12.12.2026, время Москвы
+Первый эксперимент. Этапы запускались по отдельности.
+Узел kind v1.37.0 в Docker, Apple Silicon. Чтение /api/events в течение 75 с, пауза 10 мс.
+
+terraform_data.kind (local-exec): Creating cluster "ticketdrop-26bc28e0" ...
+terraform_data.kind (local-exec):  • Ready after 17s 💚
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+No changes. Your infrastructure matches the configuration.
+
+Ansible. Первичная настройка, первоначальный повтор, повтор после добавления kubectl diff.
+localhost                  : ok=7    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+localhost                  : ok=6    changed=1    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0
+localhost                  : ok=8    changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0
+
+GET /health {"revision":"local","status":"ok","version":"v1.0.0"}
+GET /api/events/neon/seats = 96 seats
+deployment.apps/api image updated
+GET /health {"revision":"local","status":"ok","version":"v1.1.0"}
+GET /api/events/neon/seats = 96 seats
+deployment.apps/api rolled back
+GET /health {"revision":"local","status":"ok","version":"v1.0.0"}
+GET /api/events/neon/seats = 96 seats
+api    Deployment/api   cpu: 3%/60%   1         3         1          88s
+api   Deployment/api   cpu: 220%/60%   1     3     1     2m1s
+api   Deployment/api   cpu: 220%/60%   1     3     1     2m7s
+api   Deployment/api   cpu: 220%/60%   1     3     1     2m13s
+api   Deployment/api   cpu: 250%/60%   1     3     3     2m18s
+api   Deployment/api   cpu: 250%/60%   1     3     3     2m23s
+api   Deployment/api   cpu: 223%/60%   1     3     3     2m28s
+api   Deployment/api   cpu: 223%/60%   1     3     3     2m33s
+api   Deployment/api   cpu: 223%/60%   1     3     3     2m38s
+api   Deployment/api   cpu: 131%/60%   1     3     3     2m43s
+
+Во время опроса на 75-й секунде kubectl вернул TLS handshake timeout.
+После восстановления доступа прочитаны журналы обоих завершённых pod и события HPA.
+[pod/readers-7s9wb/read] GET /api/events: 4344 successful reads
+[pod/readers-kq8lv/read] GET /api/events: 4356 successful reads
+SuccessfulRescale   horizontalpodautoscaler/api   New size: 3; reason: cpu resource utilization (percentage of request) above target
+Уменьшение числа реплик в первом эксперименте не проверено. В итоговом сценарии опрос повторяется при кратковременной недоступности Kubernetes.
+Destroy complete! Resources: 1 destroyed.

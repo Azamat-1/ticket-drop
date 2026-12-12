@@ -1,0 +1,9 @@
+Go format, dependency integrity and static analysis
+go version go1.27.4 darwin/arm64
+all modules verified
+PASS go vet ./...
+ Container ticketdrop-prometheus-run-05871c93f390 Creating
+ Container ticketdrop-prometheus-run-05871c93f390 Created
+  SUCCESS
+
+PASS Compose and Prometheus

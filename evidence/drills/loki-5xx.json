@@ -1,0 +1,30 @@
+[
+  {
+    "route": "/api/events",
+    "code": 503,
+    "latency_ms": 0,
+    "request_id": "ff49a027f37dbadca0dd287a",
+    "upstream": "none"
+  },
+  {
+    "route": "/api/events",
+    "code": 503,
+    "latency_ms": 0,
+    "request_id": "174ef515f92ec9f30d7a21b0",
+    "upstream": "none"
+  },
+  {
+    "route": "/api/events/{id}/seats",
+    "code": 502,
+    "latency_ms": 4000,
+    "request_id": "788836469b446122d7cf8424",
+    "upstream": "api"
+  },
+  {
+    "route": "/api/events/{id}/seats",
+    "code": 502,
+    "latency_ms": 3999,
+    "request_id": "8dc38b5a4592cc576885a02e",
+    "upstream": "standby"
+  }
+]
