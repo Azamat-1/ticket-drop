@@ -1,0 +1,7 @@
+
+> ticket-drop@1.0.1 test:e2e
+> node tests/booking.mjs
+
+PASS — three events, 96 seats, keyboard, reload, cancellation
+PASS — dropped response, idempotent recovery
+PASS — mobile payment, QR link, saved ticket, public verification and invalid code

@@ -1,0 +1,17 @@
+OK GET /health 200
+OK GET /ready 200
+OK GET /api/events 200
+OK POST /api/lab/reset 204
+OK GET /api/events/lab/seats 200
+OK POST /api/holds 201
+OK POST /api/holds 200
+OK POST /api/holds 409
+OK GET /api/holds/7b2b69a1-f234-43c8-8acd-5cde4ecfeee8 200
+OK POST /api/holds/7b2b69a1-f234-43c8-8acd-5cde4ecfeee8/confirm 200
+OK POST /api/holds/7b2b69a1-f234-43c8-8acd-5cde4ecfeee8/confirm 200
+OK GET /api/tickets/d1642910-f6e1-4d50-8efa-b65dc20e79f9 200
+OK GET /api/events/lab/seats 200
+OK GET /api/lab/audit 200
+OK POST /api/lab/reset 204
+OK GET /api/lab/audit 200
+PASS reservation, duplicate submission, conflict, ticket, map and lab cleanup

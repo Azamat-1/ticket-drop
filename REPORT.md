@@ -4,6 +4,8 @@
 
 **Задача** — выпустить новую версию билетной кассы и доказать, что при всплеске спроса система сохраняет единственную бронь, выдаёт полную карту зала и обнаруживает отказ общей базы. В локальном опыте с 1 000 запросами на одно кресло проверка ответов и независимый запрос в БД дали одинаковый результат. Создана одна бронь. Дублей нет.
 
+[Проверка main](https://github.com/Azamat-1/ticket-drop/actions/runs/48904517450) · [Публикация в GHCR](https://github.com/Azamat-1/ticket-drop/actions/runs/48904517658) · [Архивы первого выпуска](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.0.0) · [Проверенные манифесты, отчёты CI и контрольные суммы](evidence/v1.0.0/) · [Актуальный выпуск](https://github.com/Azamat-1/ticket-drop/releases/latest)
+
 ## 10 обязательных требований
 
 | № | Проверка | Прямое доказательство |
@@ -12,7 +14,7 @@
 | 2 | Отсутствие секретов в Git | [.gitignore](.gitignore), [снимок Settings → Secrets and variables → Actions](evidence/ui/secrets.jpg), [API GitHub](evidence/checks/action-secrets.json), [Gitleaks](evidence/checks/gitleaks.txt). Пароль БД создаётся при старте, `GITHUB_TOKEN` действует в задаче CI |
 | 3 | Повторяемый запуск | [README с командами](README.md#запуск), [схема компонентов](README.md#архитектура), [эксплуатация](README.md#эксплуатация) |
 | 4 | HTTP | [Три curl-запроса и ответы](README.md#проверка-http), [контракт](docs/api.md), [сценарий](scripts/smoke.sh), [протокол покупки](evidence/load/smoke.txt) |
-| 5 | CI для push и PR | [Конвейер](.github/workflows/ci.yml), [успешный запуск всего стенда](https://github.com/Azamat-1/ticket-drop/actions/runs/48902680406), [все запуски](https://github.com/Azamat-1/ticket-drop/actions), [тесты Go](evidence/checks/go-tests.txt) |
+| 5 | CI для push и PR | [Конвейер](.github/workflows/ci.yml), [успешный запуск всего стенда](https://github.com/Azamat-1/ticket-drop/actions/runs/48904517450), [все запуски](https://github.com/Azamat-1/ticket-drop/actions), [тесты Go](evidence/checks/go-tests.txt) |
 | 6 | Статический анализ | [Настройка go vet](scripts/check.sh), [отчёт](evidence/checks/static.txt), [конфигурация TypeScript](web/tsconfig.json), [шаги CI](.github/workflows/ci.yml) |
 | 7 | Docker Compose | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml), [команда docker-compose up -d](README.md#запуск), [первый и повторный запуск](evidence/checks/compose.txt) |
 | 8 | Версия и публикация | [Теги, размеры, docker save, docker load и проверка SHA](evidence/checks/images.txt), [сценарий](scripts/release-check.sh), [инструкция](docs/release.md), [выпуски](https://github.com/Azamat-1/ticket-drop/releases) |
@@ -35,6 +37,8 @@
 
 **Стоимость очереди.** При 10 волнах по 60 клиентов доля успешных чтений выросла с 21,2% до 100%. В таблице p95 включает быстрые отказы. Если сравнивать только успешные ответы, p95 вырос с 11,99 до 27,20 мс. Одно чтение подорожало по времени, зато ещё 473 клиента увидели карту зала. Это результат одного опыта на данном стенде.
 
+**Повтор на выпущенных образах.** [Ещё пять профилей](evidence/v1.0.0/load/) дали те же 4 180 запросов и одного победителя. Успешных чтений стало 135 из 600 без очереди и 600 с ней. [Почему изменились задержки и как проверены границы интервалов](docs/load.md#проверка-на-выпущенных-образах)
+
 **Диагностика.** В отдельном запуске, совпавшем с работой kind, было 57 ответов 503 и 496 пропущенных итераций. [Показания Prometheus](evidence/load/contention-prometheus.json) согласуются с k6. После разделения опытов тот же профиль достиг 60 запросов/с. Причинную связь с загрузкой CPU нужно проверять повторными измерениями.
 
 [![Работающий дашборд Grafana во время проверки](evidence/ui/grafana.png)](evidence/ui/grafana.png)
@@ -44,7 +48,7 @@
 ## Путь от изменения до работающего стенда
 
 1. В [контрольном эксперименте](research/README.md) была намеренно внесена ошибка. При пропущенной вставке код подтверждал бронь. [CI остановился](https://github.com/Azamat-1/ticket-drop/actions/runs/48900949612). [Исправление](https://github.com/Azamat-1/ticket-drop/commit/11ee39a) проверяет число вставленных строк. [Повтор прошёл](https://github.com/Azamat-1/ticket-drop/actions/runs/48901364185).
-2. В приложении [операция бронирования](internal/booking/store.go) проходит внутри транзакции. [Тесты с PostgreSQL](internal/booking/integration_test.go) покрывают конкуренцию, срок брони и повтор. Покрытие пакета бронирования 91,5%, всех пакетов Go 46,8%. [Браузерная проверка](web/tests/booking.mjs) дополнительно обрывает ответ после записи и проверяет восстановление той же брони.
+2. В приложении [операция бронирования](internal/booking/store.go) проходит внутри транзакции. [Тесты с PostgreSQL](internal/booking/integration_test.go) покрывают конкуренцию, срок брони и повтор. Покрытие пакета бронирования 91,5%, всех пакетов Go 46,8%. [Браузерная проверка](web/tests/booking.mjs) дополнительно обрывает ответ после записи и проверяет восстановление той же брони. [На новой афише](evidence/checks/blue-e2e.txt) проверены выдача билета и открытие ссылки в новой вкладке.
 3. В [локальной сборке](evidence/checks/docker-images.txt) размер API 18,1 МБ, шлюза с витриной 14,5 МБ. Зависимости сборки и компиляторы остаются в промежуточных стадиях. `go vet` завершился без замечаний. Локальные проверки [Trivy API](evidence/checks/trivy-api.json), [Trivy gateway](evidence/checks/trivy-gateway.json) и [npm audit](evidence/checks/npm-audit.json) не вернули известных уязвимостей на момент замера. Это не аудит всех сторонних сервисов. При новых HIGH или CRITICAL выпуск блокируется до обновления зависимостей и повторной проверки.
 4. После сборки CI поднимает временный стенд, проверяет платежный сценарий с учебными данными и отказ. [Пробная версия](evidence/drills/incident.txt) три раза отдала 95 мест при HTTP 200. Через 6 секунд шлюз вернул стабильный маршрут с 96 местами. [Отдельный сбой образа](evidence/drills/rollback.txt) закончился восстановлением прежнего ID. Повторное применение сохранило контейнер.
 5. Схема выпуска, восстановление по тегу и команды для проверки SHA описаны в [инструкции по поставке](docs/release.md). После запуска [пульт](http://127.0.0.1:8080/ops/) создаёт трафик для Grafana. [Снимок с оповещением и автооткатом](evidence/ui/ops.png)

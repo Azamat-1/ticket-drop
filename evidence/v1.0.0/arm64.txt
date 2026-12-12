@@ -1,0 +1,21 @@
+REPOSITORY       TAG       IMAGE ID                                                                  CREATED          SIZE
+ticketdrop-api   v1.0.0    d2682e6ffaee   34 seconds ago   18.1MB
+bytes=4757897 revision=abcc7995bd93ee14b44dd774d8fbda3ce67bf090 user=65532:65532
+Untagged: ticketdrop-api:transfer-26680
+Loaded image: ticketdrop-api:transfer-26680
+Untagged: ticketdrop-api:transfer-26680
+PASS docker save/load ticketdrop-api:v1.0.0
+REPOSITORY           TAG       IMAGE ID                                                                  CREATED         SIZE
+ticketdrop-gateway   v1.0.0    5a5e99519d63   3 minutes ago   14.5MB
+bytes=4299061 revision=abcc7995bd93ee14b44dd774d8fbda3ce67bf090 user=65532:65532
+Untagged: ticketdrop-gateway:transfer-26680
+Loaded image: ticketdrop-gateway:transfer-26680
+Untagged: ticketdrop-gateway:transfer-26680
+PASS docker save/load ticketdrop-gateway:v1.0.0
+{
+  "revision": "abcc7995bd93ee14b44dd774d8fbda3ce67bf090",
+  "status": "ok",
+  "version": "v1.0.0"
+}
+true
+PASS version, revision and all seats in fresh deployment
