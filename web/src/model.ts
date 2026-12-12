@@ -50,7 +50,7 @@ export const serverTime = () => Date.now() + clockOffset
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch('/api/' + path, {
-    cache: 'no-store', signal: AbortSignal.timeout(15000), ...options,
+    cache: 'no-store', signal: AbortSignal.timeout(18000), ...options,
   })
   // An HTTP Date has one-second precision. Correct large client clock skew
   // without letting a delayed seat poll move an active countdown backwards.

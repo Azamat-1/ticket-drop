@@ -51,7 +51,7 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
       if (document.hidden) return
       try {
         const data = await request<Hall>('events/' + show.id + '/seats', {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]),
         })
         if (data.event_id !== show.id || data.seats.length !== 96) throw new Error('Incomplete hall')
         if (controller.signal.aborted) return
@@ -158,7 +158,7 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
         </div>
         <button className="primary" disabled={!picked || picked.status !== 'free' || locked || !!error}
           onClick={() => picked && reserve(picked.id)}>
-          {locked ? <><LoaderCircle className="spin" size={19} />{queue ? 'Вы в очереди' : 'Бронируем'}</> :
+          {locked ? <><LoaderCircle className="spin" size={19} />{queue ? 'Ждём ответа' : 'Бронируем'}</> :
             <>Забронировать <ArrowRight size={19} /></>}
         </button>
       </div>

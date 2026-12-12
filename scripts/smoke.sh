@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only the hidden lab inventory may be changed by this test.
 set -euo pipefail
-base=http://127.0.0.1:8080
+base="http://127.0.0.1:${PORT:-8080}"
 body=$(mktemp)
 cleanup() {
   curl -qsS --noproxy '*' --max-time 8 -X POST "$base/api/lab/reset" >/dev/null || true

@@ -102,9 +102,14 @@ jobs:
           set -eo pipefail
           ./scripts/incident.sh | tee dist/incident.txt
           ./scripts/drill.sh "$APP_IMAGE" 2>&1 | tee dist/rollback.txt
+      - name: Restore a paid test ticket into an empty database
+        run: |
+          set -eo pipefail
+          ./scripts/restore-test.sh "$APP_IMAGE" | tee dist/restore.txt
       - name: Export portable images on release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          set -eo pipefail
           docker save "$APP_IMAGE" "$GATEWAY_IMAGE" | gzip > "dist/images-$VERSION-linux-amd64.tar.gz"
           (cd dist && sha256sum *.tar.gz > SHA256SUMS)
       - if: always()

@@ -30,7 +30,7 @@ export function Message({ children }: { children: ReactNode }) {
 export function Progress({ queue }: { queue: boolean }) {
   return <span className="progress" role="status">
     <LoaderCircle className="spin" size={19} />
-    {queue ? 'Вы в очереди. Ждём ответа сервера…' : 'Проверяем…'}
+    {queue ? 'Ждём ответа сервера…' : 'Проверяем…'}
   </span>
 }
 
