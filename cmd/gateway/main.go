@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -197,6 +198,28 @@ func proxyAPI(w http.ResponseWriter, r *http.Request) {
 			record(code, elapsed)
 			enqueue(entry{Route: route(r.URL.Path), Code: code, Latency: elapsed.Milliseconds(), RequestID: rid, Upstream: target})
 		}()
+		// The queue can wait 8 s, beyond the client's 6 s read deadline.
+		// Buffer only the bounded reservation payload before taking a slot.
+		if r.Method == http.MethodPost && r.URL.Path == "/api/holds" {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+			if err != nil {
+				reason := "invalid_json"
+				code = http.StatusBadRequest
+				var large *http.MaxBytesError
+				var timeout net.Error
+				switch {
+				case errors.As(err, &large):
+					code, reason = http.StatusRequestEntityTooLarge, "body_too_large"
+				case errors.As(err, &timeout) && timeout.Timeout():
+					code, reason = http.StatusRequestTimeout, "request_timeout"
+				}
+				respond(w, code, map[string]string{"code": reason})
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
+			r.TransferEncoding = nil
+		}
 		if !admit(r.Context()) {
 			rejected.Inc()
 			code = 429

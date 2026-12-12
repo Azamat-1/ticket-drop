@@ -52,11 +52,12 @@ type ticket struct {
 }
 
 var (
-	errTaken    = errors.New("seat_taken")
-	errKey      = errors.New("key_conflict")
-	errExpired  = errors.New("hold_expired")
-	errReleased = errors.New("hold_released")
-	errSold     = errors.New("already_sold")
+	errTaken       = errors.New("seat_taken")
+	errKey         = errors.New("key_conflict")
+	errExpired     = errors.New("hold_expired")
+	errReleased    = errors.New("hold_released")
+	errSold        = errors.New("already_sold")
+	errMissingSeat = errors.New("missing inventory row")
 )
 
 const holdFields = `id, event_id, seat_id,
@@ -115,6 +116,15 @@ func (s store) reserve(ctx context.Context, sel selection, hash []byte) (hold, b
 		result, err = readHold(tx.QueryRow(ctx, `SELECT `+holdFields+`
 			FROM holds JOIN seats USING(event_id,seat_id) WHERE key_hash=$1`, hash))
 		if errors.Is(err, pgx.ErrNoRows) {
+			// A miss may mean a missing inventory row, not a competing buyer.
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM seats WHERE event_id=$1 AND seat_id=$2)",
+				sel.EventID, sel.SeatID).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return errMissingSeat
+			}
 			return errTaken
 		}
 		if err != nil {

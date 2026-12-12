@@ -2,11 +2,54 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
+
+func TestBookingBodyBeforeQueue(t *testing.T) {
+	// A full semaphore makes the boundary between reading and admission visible.
+	if !queue.TryAcquire(capacity) {
+		t.Fatal("unexpected existing work")
+	}
+	defer queue.Release(capacity)
+	previous := queued.Swap(false)
+	defer queued.Store(previous)
+	const data = `{"event_id":"neon","seat_id":"A1"}`
+	for _, tc := range []struct {
+		name string
+		body io.Reader
+		code int
+	}{
+		{"complete", strings.NewReader(data), 429},
+		{"oversize", strings.NewReader(strings.Repeat("a", 4097)), 413},
+		{"timeout", iotest.ErrReader(os.ErrDeadlineExceeded), 408},
+		{"read error", iotest.ErrReader(io.ErrUnexpectedEOF), 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/api/holds", tc.body)
+			w := httptest.NewRecorder()
+			proxyAPI(w, r)
+			if w.Code != tc.code {
+				t.Fatalf("HTTP %d, want %d", w.Code, tc.code)
+			}
+			if tc.name == "complete" {
+				if tc.body.(*strings.Reader).Len() != 0 {
+					t.Fatal("request body still on client connection at admission")
+				}
+				payload, err := io.ReadAll(r.Body)
+				if err != nil || string(payload) != data {
+					t.Errorf("upstream body %q, %v", payload, err)
+				}
+			}
+		})
+	}
+}
 
 func TestAdmission(t *testing.T) {
 	if !queue.TryAcquire(capacity) {

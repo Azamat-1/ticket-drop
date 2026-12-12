@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -55,6 +56,9 @@ func New(pool *pgxpool.Pool, opts Options, logger *slog.Logger) *Server {
 	s.route("GET", "/api/holds/{id}", s.manage)
 	s.route("DELETE", "/api/holds/{id}", s.manage)
 	s.route("POST", "/api/holds/{id}/confirm", s.manage)
+	// These path-specific fallbacks take precedence over the global 404.
+	s.HandleFunc("/api/holds/{id}", methodNotAllowed("GET, HEAD, DELETE"))
+	s.HandleFunc("/api/holds/{id}/confirm", methodNotAllowed("POST"))
 	s.route("GET", "/api/tickets/{ticket_id}", s.ticket)
 	if opts.LabEnabled {
 		s.route("POST", "/api/lab/reset", s.resetLab)
@@ -75,6 +79,13 @@ type response struct {
 }
 
 func fail(status int, code string) response { return response{status, failure{code}, ""} }
+
+func methodNotAllowed(allow string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", allow)
+		writeJSON(w, http.StatusMethodNotAllowed, failure{"method_not_allowed"})
+	}
+}
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -127,7 +138,7 @@ func (s *Server) route(method, path string, handle func(*http.Request) response)
 		s.metrics.requests.WithLabelValues(path, strconv.Itoa(out.status)).Inc()
 		s.metrics.duration.WithLabelValues(path).Observe(elapsed.Seconds())
 		attrs := []slog.Attr{
-			slog.String("method", method), slog.String("route", path), slog.Int("status", out.status),
+			slog.String("method", r.Method), slog.String("route", path), slog.Int("status", out.status),
 			slog.String("request_id", requestID), slog.Float64("latency_ms", float64(elapsed.Microseconds())/1000),
 		}
 		if out.event != "" {
@@ -204,24 +215,18 @@ func (s *Server) reserve(r *http.Request) response {
 	if hash == nil {
 		return fail(400, "invalid_key")
 	}
-	var sel selection
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&sel)
-	if err == nil {
-		// Exactly one JSON value is allowed.
-		if tail := dec.Decode(new(any)); tail != io.EOF {
-			if tail == nil {
-				return fail(400, "invalid_json")
-			}
-			err = tail
-		}
-	}
+	// Read through MaxBytesReader first so oversized input always returns 413.
+	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		var large *http.MaxBytesError
 		if errors.As(err, &large) {
 			return fail(413, "body_too_large")
 		}
+		return fail(400, "invalid_json")
+	}
+	// JSON v2 uses exact field names and rejects duplicate object members.
+	var sel selection
+	if err := jsonv2.Unmarshal(body, &sel, jsonv2.RejectUnknownMembers(true)); err != nil || sel.EventID == "" || sel.SeatID == "" {
 		return fail(400, "invalid_json")
 	}
 	if !s.known(sel.EventID) {
@@ -242,6 +247,8 @@ func (s *Server) reserve(r *http.Request) response {
 
 func holdError(err error) response {
 	switch {
+	case errors.Is(err, errMissingSeat):
+		return fail(503, "inventory_unavailable")
 	case errors.Is(err, pgx.ErrNoRows):
 		return fail(404, "hold_not_found")
 	case errors.Is(err, errTaken), errors.Is(err, errKey), errors.Is(err, errExpired), errors.Is(err, errReleased), errors.Is(err, errSold):
@@ -262,10 +269,18 @@ func (s *Server) manage(r *http.Request) response {
 	}
 	var h hold
 	var err error
-	if r.Method == http.MethodGet {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
 		h, err = s.db.get(r.Context(), id, hash)
-	} else {
-		h, err = s.db.finish(r.Context(), id, hash, r.Method == http.MethodPost)
+	case http.MethodDelete:
+		h, err = s.db.finish(r.Context(), id, hash, false)
+	case http.MethodPost:
+		if body, err := io.ReadAll(io.LimitReader(r.Body, 1)); err != nil || len(body) != 0 {
+			return fail(400, "unexpected_body")
+		}
+		h, err = s.db.finish(r.Context(), id, hash, true)
+	default:
+		return fail(http.StatusMethodNotAllowed, "method_not_allowed")
 	}
 	if err != nil {
 		return holdError(err)

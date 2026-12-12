@@ -126,6 +126,23 @@ func TestIntegrationLifecycle(t *testing.T) {
 	}
 }
 
+func TestIntegrationHeadKeepsHoldPayable(t *testing.T) {
+	s := replicas(t)
+	key := rand.Text()
+	const body = `{"event_id":"neon","seat_id":"A1"}`
+	first := decode[hold](t, send(s[0], "POST", "/api/holds", key, body), 201)
+	path := "/api/holds/" + first.ID
+
+	expect(t, send(s[1], "HEAD", path, key, ""), 200, "")
+	if got := decode[hold](t, send(s[0], "GET", path, key, ""), 200); got != first || got.Status != "held" {
+		t.Fatalf("HEAD changed the reservation: status=%s", got.Status)
+	}
+	issued := decode[hold](t, send(s[1], "POST", path+"/confirm", key, ""), 200)
+	if issued.ID != first.ID || issued.Status != "sold" || !uuidPattern.MatchString(issued.TicketID) {
+		t.Fatal("could not confirm the original hold after HEAD")
+	}
+}
+
 func TestIntegrationExpiryAndRelease(t *testing.T) {
 	s := replicas(t)
 	key := rand.Text()
@@ -269,4 +286,47 @@ func TestIntegrationMonitoring(t *testing.T) {
 	if !strings.Contains(send(s[0], "GET", "/metrics", "", "").Body.String(), "ticketdrop_db_up 0") {
 		t.Fatal("DB outage not reported")
 	}
+}
+
+func TestIntegrationConcurrentReplayAndCancel(t *testing.T) {
+	s := replicas(t)
+	key := rand.Text()
+	const body = `{"event_id":"neon","seat_id":"A1"}`
+	// Two replicas receive the same purchase at once. Only one may create it.
+	first := make(chan *httptest.ResponseRecorder, 1)
+	go func() { first <- send(s[0], "POST", "/api/holds", key, body) }()
+	a, b := send(s[1], "POST", "/api/holds", key, body), <-first
+	if a.Code == 200 {
+		a, b = b, a
+	}
+	h := decode[hold](t, a, 201)
+	if got := decode[hold](t, b, 200); got != h {
+		t.Fatal("different results for one key")
+	}
+	path := "/api/holds/" + h.ID
+	expect(t, send(s[1], "POST", path+"/confirm", key, "{}"), 400, "unexpected_body")
+	go func() { first <- send(s[0], "DELETE", path, key, "") }()
+	paid, canceled := send(s[1], "POST", path+"/confirm", key, ""), <-first
+	final := decode[hold](t, send(s[0], "GET", path, key, ""), 200)
+	switch final.Status {
+	case "sold":
+		if got := decode[hold](t, paid, 200); got != final || got.TicketID == "" {
+			t.Fatal("winning purchase lost")
+		}
+		expect(t, canceled, 409, "already_sold")
+	case "released":
+		expect(t, canceled, 204, "")
+		expect(t, paid, 409, "hold_released")
+	default:
+		t.Fatalf("unexpected final status: %s", final.Status)
+	}
+}
+
+func TestIntegrationMissingInventory(t *testing.T) {
+	s := replicas(t)
+	if _, err := s[0].db.pool.Exec(t.Context(), "DELETE FROM seats WHERE event_id='neon' AND seat_id='H12'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, send(s[1], "POST", "/api/holds", rand.Text(),
+		`{"event_id":"neon","seat_id":"H12"}`), 503, "inventory_unavailable")
 }

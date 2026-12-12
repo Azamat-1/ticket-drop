@@ -11,6 +11,7 @@ x-environment: &env
   LAB_ENABLED: "true"
   LAB_CONTROL: "true"
 x-api: &api
+  stop_grace_period: 15s
   image: ${APP_IMAGE:-ticketdrop-api:dev}
   pull_policy: never
   restart: unless-stopped
@@ -83,6 +84,7 @@ services:
     environment:
       LAB_ENABLED: "true"
       GOMEMLIMIT: 128MiB
+      GRAFANA_PORT: "${GRAFANA_PORT:-3000}"
     ports: ["127.0.0.1:${PORT:-8080}:8080"]
     read_only: true
     cap_drop: [ALL]

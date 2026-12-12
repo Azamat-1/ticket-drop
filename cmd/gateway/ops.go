@@ -1,12 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -85,8 +89,17 @@ func collect(ctx context.Context) {
 }
 func status(w http.ResponseWriter, r *http.Request) {
 	state.Lock()
-	defer state.Unlock()
-	respond(w, 200, map[string]any{"history": state.history, "events": state.events, "seen": state.seen, "ready": []bool{live[0].Load(), live[1].Load()}, "trial": trial.Load() != 0, "queue": queued.Load(), "waiting": waiting.Load(), "active": active.Load(), "slow": max(0, slowUntil.Load()-time.Now().Unix()), "burst": max(0, (deadline.Load()-time.Now().UnixMilli()+999)/1000), "lost": lost.Load()})
+	history, events, seen := slices.Clone(state.history), slices.Clone(state.events), state.seen
+	state.Unlock()
+	now := time.Now()
+	respond(w, 200, map[string]any{
+		"history": history, "events": events, "seen": seen,
+		"grafana_port": cmp.Or(os.Getenv("GRAFANA_PORT"), "3000"),
+		"ready":        []bool{live[0].Load(), live[1].Load()}, "trial": trial.Load() != 0,
+		"queue": queued.Load(), "waiting": waiting.Load(), "active": active.Load(),
+		"slow":  max(0, slowUntil.Load()-now.Unix()),
+		"burst": max(0, (deadline.Load()-now.UnixMilli()+999)/1000), "lost": lost.Load(),
+	})
 }
 func alerts(w http.ResponseWriter, r *http.Request) {
 	if r.Host != "gateway:8080" {
@@ -96,13 +109,20 @@ func alerts(w http.ResponseWriter, r *http.Request) {
 	var event struct {
 		Status       string
 		CommonLabels map[string]string
-		Alerts       []struct{ Annotations map[string]string }
+		Alerts       []struct {
+			Status              string
+			Labels, Annotations map[string]string
+		}
 	}
 	if json.NewDecoder(r.Body).Decode(&event) != nil || len(event.Alerts) == 0 {
 		w.WriteHeader(400)
 		return
 	}
-	note("Alertmanager · " + event.Status + " · " + event.CommonLabels["alertname"] + " · " + event.Alerts[0].Annotations["summary"])
+	// A firing group can also contain individual resolved alerts.
+	for _, alert := range event.Alerts {
+		name := cmp.Or(alert.Labels["alertname"], event.CommonLabels["alertname"])
+		note("Alertmanager · " + cmp.Or(alert.Status, event.Status) + " · " + name + " · " + alert.Annotations["summary"])
+	}
 	w.WriteHeader(204)
 }
 func control(h, cmd string) bool {
@@ -192,6 +212,7 @@ func simulate(until int64) {
 	t := time.NewTicker(time.Second / 60)
 	defer t.Stop()
 	sem := make(chan struct{}, 64)
+	skipped := 0
 	for range t.C {
 		if deadline.Load() != until || time.Now().UnixMilli() >= until {
 			break
@@ -207,22 +228,34 @@ func simulate(until int64) {
 				}
 			}()
 		default:
+			skipped++
 		}
 	}
 	note("Поток тестовых запросов остановлен")
+	if skipped > 0 {
+		note(fmt.Sprintf("Генератор · из-за лимита одновременных запросов пропущено %d запусков", skipped))
+	}
 }
-func seatCount() int {
+
+func seatCount() (int, error) {
 	resp, err := labClient.Get("http://127.0.0.1:8080/api/events/lab/seats")
 	if err != nil {
-		return -1
+		return 0, errors.New("нет ответа от шлюза")
 	}
 	defer resp.Body.Close()
-	var m struct{ Seats []json.RawMessage }
-	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&m) != nil {
-		return -1
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return len(m.Seats)
+	var m struct {
+		EventID string `json:"event_id"`
+		Seats   []json.RawMessage
+	}
+	if json.NewDecoder(resp.Body).Decode(&m) != nil || m.EventID != "lab" || m.Seats == nil {
+		return 0, errors.New("некорректная карта мест")
+	}
+	return len(m.Seats), nil
 }
+
 func canary(id uint64) {
 	bad := 0
 	for i := 0; i < 3; i++ {
@@ -230,9 +263,14 @@ func canary(id uint64) {
 		if trial.Load() != id {
 			return
 		}
-		n := seatCount()
+		n, err := seatCount()
 		if trial.Load() != id {
 			return
+		}
+		if err != nil {
+			bad++
+			note(fmt.Sprintf("Проверка %d/3 · карта кандидата недоступна (%v)", i+1, err))
+			continue
 		}
 		if n != 96 {
 			bad++
@@ -247,6 +285,15 @@ func canary(id uint64) {
 	} else {
 		note("Проверка завершена · возвращён стабильный маршрут")
 	}
-	n := seatCount()
-	note(fmt.Sprintf("Стабильная версия · повторное чтение %d из 96", n))
+	n, err := seatCount()
+	if turn.Load() != id {
+		return
+	}
+	if err != nil {
+		note(fmt.Sprintf("Восстановление не подтверждено · %v", err))
+	} else if n != 96 {
+		note(fmt.Sprintf("Восстановление не подтверждено · %d из 96 мест", n))
+	} else {
+		note("Стабильная версия · повторное чтение 96 из 96")
+	}
 }
