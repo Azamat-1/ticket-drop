@@ -1,0 +1,61 @@
+=== RUN   TestAdmission
+--- PASS: TestAdmission (0.02s)
+=== RUN   TestPrivateControl
+--- PASS: TestPrivateControl (0.00s)
+=== RUN   TestNoIDsInLogs
+--- PASS: TestNoIDsInLogs (0.00s)
+PASS
+coverage: 6.8% of statements
+ok  	ticketdrop/cmd/gateway	1.576s	coverage: 6.8% of statements
+=== RUN   TestSettings
+--- PASS: TestSettings (0.00s)
+=== RUN   TestURLFilePriority
+--- PASS: TestURLFilePriority (0.00s)
+=== RUN   TestControlPortAndProbe
+--- PASS: TestControlPortAndProbe (0.00s)
+PASS
+coverage: 51.5% of statements
+ok  	ticketdrop/cmd/server	1.864s	coverage: 51.5% of statements
+=== RUN   TestValidationBeforeDatabase
+=== RUN   TestValidationBeforeDatabase/missing_key
+=== RUN   TestValidationBeforeDatabase/key_too_short
+=== RUN   TestValidationBeforeDatabase/key_too_long
+=== RUN   TestValidationBeforeDatabase/key_contains_space
+=== RUN   TestValidationBeforeDatabase/empty
+=== RUN   TestValidationBeforeDatabase/trailing_JSON
+=== RUN   TestValidationBeforeDatabase/trailing_bytes
+=== RUN   TestValidationBeforeDatabase/tampered_price
+=== RUN   TestValidationBeforeDatabase/oversized
+=== RUN   TestValidationBeforeDatabase/hidden_event
+=== RUN   TestValidationBeforeDatabase/seat_outside_grid
+=== RUN   TestValidationBeforeDatabase/seat_alias
+--- PASS: TestValidationBeforeDatabase (0.01s)
+    --- PASS: TestValidationBeforeDatabase/missing_key (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_too_short (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_too_long (0.00s)
+    --- PASS: TestValidationBeforeDatabase/key_contains_space (0.00s)
+    --- PASS: TestValidationBeforeDatabase/empty (0.00s)
+    --- PASS: TestValidationBeforeDatabase/trailing_JSON (0.00s)
+    --- PASS: TestValidationBeforeDatabase/trailing_bytes (0.00s)
+    --- PASS: TestValidationBeforeDatabase/tampered_price (0.00s)
+    --- PASS: TestValidationBeforeDatabase/oversized (0.00s)
+    --- PASS: TestValidationBeforeDatabase/hidden_event (0.00s)
+    --- PASS: TestValidationBeforeDatabase/seat_outside_grid (0.00s)
+    --- PASS: TestValidationBeforeDatabase/seat_alias (0.00s)
+=== RUN   TestTelemetryContainsNoIdentifiers
+--- PASS: TestTelemetryContainsNoIdentifiers (0.00s)
+=== RUN   TestDelayIsolation
+--- PASS: TestDelayIsolation (0.00s)
+=== RUN   TestIntegrationLifecycle
+--- PASS: TestIntegrationLifecycle (0.85s)
+=== RUN   TestIntegrationExpiryAndRelease
+--- PASS: TestIntegrationExpiryAndRelease (0.21s)
+=== RUN   TestIntegrationContention
+    integration_test.go:218: two replicas, 50 workers, 1000 attempts, 201=1, 409=999, ledger rows=1, owner matches
+--- PASS: TestIntegrationContention (0.75s)
+=== RUN   TestIntegrationMonitoring
+--- PASS: TestIntegrationMonitoring (0.10s)
+PASS
+coverage: 91.5% of statements
+ok  	ticketdrop/internal/booking	4.278s	coverage: 91.5% of statements
+total:						(statements)	47.3%
