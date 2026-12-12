@@ -94,7 +94,7 @@ jobs:
           set -eo pipefail
           docker compose up -d --no-build --wait --wait-timeout 120
           ./scripts/smoke.sh | tee dist/smoke.txt
-          curl -fsS --retry 10 --retry-all-errors http://127.0.0.1:3000/api/health
+          ./scripts/observability.sh | tee dist/observability.txt
           curl -fsS http://127.0.0.1:8080/health | jq -e --arg rev "$REVISION" '.revision == $rev'
       - name: Browser booking and QR verification
         working-directory: web
@@ -153,6 +153,7 @@ jobs:
             docker pull "$image@$digest"
             docker tag "$image@$digest" "checked-$component:release"
             test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "checked-$component:release")" = "$REVISION"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.title"}}' "checked-$component:release")" = "ticketdrop-$component"
           done
           export APP_IMAGE=checked-api:release GATEWAY_IMAGE=checked-gateway:release
           docker compose up --no-build --wait --wait-timeout 180 -d

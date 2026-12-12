@@ -1,0 +1,14 @@
+
+> ticket-drop@1.2.0 test:e2e
+> node tests/booking.mjs && node tests/recovery.mjs && node tests/motion.mjs
+
+PASS — three events, 96 seats, keyboard, reload, cancellation
+PASS — dropped response, idempotent recovery
+PASS — all three posters, purchases, guest verifications and wallet thumbnails
+PASS — mobile payment, QR link, saved ticket, public verification and invalid code
+PASS — admission refusal, ambiguous retries, quota, keyboard and hidden expiry
+PASS — lost payment response, already_sold recovery, dismiss and resume a hold
+PASS — wallet keeps the valid ticket among damaged records
+PASS — changing stage lights, keyboard focus, modal pause, saved preference, responsive layout
+PASS — reduced motion including dialog backdrop
+PASS — ops refresh after lost status, Grafana port, shared motion setting

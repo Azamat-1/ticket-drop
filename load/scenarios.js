@@ -5,7 +5,8 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 
-const origin = 'http://127.0.0.1:8080';
+if (!/^\d{1,5}$/.test(__ENV.GATEWAY_PORT) || +__ENV.GATEWAY_PORT > 65535) throw new Error('Use python3 load/run.py');
+const origin = 'http://127.0.0.1:' + __ENV.GATEWAY_PORT;
 const profile = __ENV.PROFILE;
 const burst = profile === 'queue-on' || profile === 'queue-off';
 const fixed = (vus, iterations) => ({ executor: 'per-vu-iterations', vus, iterations, maxDuration: '45s' });
@@ -33,6 +34,7 @@ if (profile === 'last-seat') {
 }
 if (profile === 'purchase') thresholds.created = ['count==60'];
 if (profile === 'queue-on') thresholds.rejected = ['count==0'];
+if (profile === 'queue-off') thresholds.ok = ['count>0'];
 
 export const options = {
   scenarios: { local: scenario }, thresholds, maxRedirects: 0,
@@ -74,8 +76,9 @@ function request(method, path, key, data, callback, validate) {
   return valid ? body : null;
 }
 function validMap(status, body) {
-  return status === 200 && body.event_id === 'lab' && body.seats?.length === 96
-    && body.seats[0].id === 'A1' && body.seats[95].id === 'H12';
+  return status === 200 && body.event_id === 'lab' && Array.isArray(body.seats) && body.seats.length === 96
+    && body.seats.every((seat, i) => seat?.id === 'ABCDEFGH'[Math.floor(i / 12)] + (i % 12 + 1)
+      && ['free', 'held', 'sold'].includes(seat.status) && Number.isInteger(seat.price) && seat.price > 0);
 }
 
 export default function () {

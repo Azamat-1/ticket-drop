@@ -3,13 +3,16 @@ package booking
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	dto "github.com/prometheus/client_model/go"
 )
 
 type metrics struct {
+	snapshot     sync.RWMutex
 	handler      http.Handler
 	requests     *prometheus.CounterVec
 	duration     *prometheus.HistogramVec
@@ -19,9 +22,9 @@ type metrics struct {
 	completeness *prometheus.GaugeVec
 }
 
-func newMetrics(opts Options) metrics {
+func newMetrics(opts Options) *metrics {
 	r := prometheus.NewRegistry()
-	m := metrics{
+	m := &metrics{
 		requests:     prometheus.NewCounterVec(prometheus.CounterOpts{Name: "ticketdrop_http_requests_total", Help: "Completed API requests, excluding probes and scrapes."}, []string{"route", "code"}),
 		duration:     prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "ticketdrop_http_request_duration_seconds", Help: "API handler duration in seconds.", Buckets: []float64{.0001, .00025, .0005, .001, .002, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}}, []string{"route"}),
 		dbUp:         prometheus.NewGauge(prometheus.GaugeOpts{Name: "ticketdrop_db_up", Help: "Whether the latest inventory query succeeded."}),
@@ -32,7 +35,13 @@ func newMetrics(opts Options) metrics {
 	build := prometheus.NewGauge(prometheus.GaugeOpts{Name: "ticketdrop_build_info", Help: "Build metadata.", ConstLabels: prometheus.Labels{"version": opts.Version, "revision": opts.Revision}})
 	build.Set(1)
 	r.MustRegister(m.requests, m.duration, m.dbUp, m.seats, m.timestamp, m.completeness, build)
-	m.handler = promhttp.HandlerFor(r, promhttp.HandlerOpts{})
+	// A scrape must not combine the free count from one sample with the
+	// sold count from the next. Release the lock before writing to the socket.
+	m.handler = promhttp.HandlerFor(prometheus.GathererFunc(func() ([]*dto.MetricFamily, error) {
+		m.snapshot.RLock()
+		defer m.snapshot.RUnlock()
+		return r.Gather()
+	}), promhttp.HandlerOpts{})
 	return m
 }
 
@@ -56,6 +65,8 @@ func (s *Server) sample(parent context.Context) {
 	defer cancel()
 	data, err := s.db.inventory(ctx, "")
 	m := s.metrics
+	m.snapshot.Lock()
+	defer m.snapshot.Unlock()
 	if err != nil {
 		m.dbUp.Set(0)
 		return

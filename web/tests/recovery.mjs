@@ -76,7 +76,99 @@ async function checkTicket(page) {
   assert.equal(await link.getAttribute('href'), base.origin + '/?ticket=' + ticket.ticket_id)
 }
 
+async function admissionAndRetry() {
+  const page = await mockPage()
+  const keys = []
+  const hold = { ...seat, status: 'held', id: randomUUID(), expires_at: new Date(Date.now() + 180000).toISOString() }
+  await page.route('**/api/holds**', route => {
+    keys.push(route.request().headers()['idempotency-key'])
+    switch (keys.length) {
+      case 1: return route.fulfill({ status: 429, json: { code: 'queue_full' } })
+      case 2: return route.abort()
+      case 3: return route.fulfill({ status: 503, json: { code: 'not_ready' } })
+      case 4: return route.fulfill({ json: hold })
+      case 5: return route.fulfill({ status: 404, contentType: 'text/html', body: 'proxy unavailable' })
+      case 6: return route.fulfill({ json: { ...hold, ...ticket } })
+      default: return route.fallback()
+    }
+  })
+  await page.goto(base.href)
+  await page.locator('#seat-C5[data-price]').click()
+  await button(page, 'Забронировать').click()
+  await page.getByText(/Сейчас большой спрос/).waitFor()
+  assert.equal(await button(page, 'Выбрать концерт ELDEN RING').isEnabled(), true)
+  await page.reload()
+  await page.locator('#seat-C5[data-price]').click()
+  assert.equal(keys.length, 1)
+  await button(page, 'Забронировать').click()
+  await button(page, 'Проверить статус').click()
+  await button(page, 'Проверить статус').click()
+  await button(page, /Оплатить/).click()
+  await button(page, 'Проверить статус').waitFor()
+  assert.ok(await page.evaluate(() => document.activeElement?.closest('dialog') != null))
+  await button(page, 'Проверить статус').click()
+  await checkTicket(page)
+  assert.notEqual(keys[0], keys[1])
+  assert.equal(new Set(keys.slice(1)).size, 1)
+  await page.close()
+}
+
+async function storageFailure() {
+  const page = await mockPage()
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if ((this === localStorage && name === 'ticketdrop.tickets') || name === 'ticketdrop.reservation')
+        throw new DOMException('Storage unavailable', 'QuotaExceededError')
+      return set.call(this, name, value)
+    }
+  })
+  let hold
+  await page.route('**/api/holds**', route => {
+    if (new URL(route.request().url()).pathname === '/api/holds') {
+      hold = { ...route.request().postDataJSON(), price: 4500, status: 'held', id: randomUUID(),
+        expires_at: new Date(Date.now() + 180000).toISOString() }
+      return route.fulfill({ status: 201, json: hold })
+    }
+    return route.fulfill({ json: { ...hold, status: 'sold', ticket_id: randomUUID() } })
+  })
+  await page.goto(base.href)
+  for (const id of ['C5', 'C6']) {
+    await page.locator('#seat-' + id + '[data-price]').click()
+    await button(page, 'Забронировать').click()
+    await page.getByText(/Не обновляйте вкладку/).waitFor()
+    await button(page, /Оплатить/).click()
+    await page.getByText(/Сохраните билет в PDF/).waitFor()
+    await button(page, 'Закрыть').click()
+  }
+  await page.reload()
+  await button(page, 'Мои билеты').click()
+  assert.equal(await page.locator('.wallet-item').count(), 2)
+  await page.close()
+}
+
+async function hiddenExpiry() {
+  const page = await mockPage()
+  const hold = { ...seat, status: 'held', id: randomUUID(), expires_at: new Date(Date.now() + 2000).toISOString() }
+  await page.route('**/api/holds**', route => route.fulfill({
+    json: route.request().method() === 'GET' ? { ...hold, status: 'expired' } : hold,
+  }))
+  await page.goto(base.href)
+  await page.locator('#seat-C5[data-price]').click()
+  await button(page, 'Забронировать').click()
+  await button(page, /Оплатить/).waitFor()
+  await page.keyboard.press('Escape')
+  await button(page, 'Проверить бронь').waitFor()
+  await page.getByText(/Срок брони истёк/).waitFor()
+  assert.ok(await button(page, 'Выбрать концерт LADY GAGA').isEnabled())
+  await page.close()
+}
+
 try {
+  await admissionAndRetry()
+  await storageFailure()
+  await hiddenExpiry()
+  console.log('PASS — admission refusal, ambiguous retries, quota, keyboard and hidden expiry')
   await lostPayment(true)
   await lostPayment(false)
   console.log('PASS — lost payment response, already_sold recovery, dismiss and resume a hold')

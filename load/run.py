@@ -14,6 +14,9 @@ from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ("last-seat", "browse", "purchase", "queue-off", "queue-on")
+# Must match ticketdrop_gateway_duration_seconds in cmd/gateway/main.go.
+BOUNDS = (.001, .0025, .005, .01, .02, .05, .1, .2, .3, .5, .75, 1, 2, 4, 8, 12)
+PORTS = {}
 SELECTOR = ('{job="gateway",__name__=~"up|process_start_time_seconds|'
             'ticketdrop_gateway_requests_total|ticketdrop_gateway_duration_seconds_bucket"}[10s]')
 
@@ -23,12 +26,21 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def published_port(service, internal):
+    command = ["docker", "compose", "port", service, str(internal)]
+    address = subprocess.check_output(command, cwd=ROOT, text=True).strip()
+    host, _, port = address.partition(":")
+    require(host == "127.0.0.1" and port.isdecimal() and 0 < int(port) <= 65535,
+            f"{service} must publish one loopback port")
+    return int(port)
+
+
 def request(path, expected=200, method="GET", data=None, key=None, port=8080):
     # Never follow redirects, consult proxy settings or accept arbitrary hosts.
     headers = {"Content-Type": "application/json", "X-Ticket-Drop": "lab"}
     if key:
         headers["Idempotency-Key"] = key
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
+    conn = http.client.HTTPConnection("127.0.0.1", PORTS[port], timeout=12)
     try:
         conn.request(method, path, json.dumps(data) if data else None, headers)
         response = conn.getresponse()
@@ -102,7 +114,9 @@ def sample():
                 snapshot["codes"][metric["code"]] = int(float(value))
             elif "le" in metric:
                 snapshot["buckets"][metric["le"]] = int(float(value))
-        require(snapshot["codes"] and snapshot["buckets"], "gateway metrics missing")
+        require(snapshot["codes"] and "process_start" in snapshot, "gateway metrics missing")
+        bounds = sorted(float(key) for key in snapshot["buckets"] if key != "+Inf")
+        require(bounds == list(BOUNDS) and "+Inf" in snapshot["buckets"], "incomplete gateway histogram")
         if sum(snapshot["codes"].values()) == expected and snapshot["buckets"].get("+Inf") == expected:
             return snapshot
     raise RuntimeError(f"no fresh Prometheus scrape matching {expected} completed calls; check other traffic")
@@ -153,6 +167,10 @@ def compare(before, after, stats):
             f"other traffic or missing requests: gateway {total}, k6 {stats['http_reqs']['count']}")
     for code, name in (("201", "created"), ("409", "taken"), ("429", "rejected")):
         require(delta.get(code, 0) == stats[name]["count"], "unexpected count for " + code)
+    require(delta.get("200", 0) == stats["ok"]["count"] - stats["created"]["count"],
+            "unexpected count for 200")
+    require(all(n == 0 or c in {"200", "201", "409", "429"} for c, n in delta.items()),
+            "unexpected HTTP status in gateway sample")
     p95_ms = histogram_p95_ms(before.get("buckets", {}), after.get("buckets", {}), total)
     return {"codes": delta, "p95_ms": p95_ms, "requests": total}
 
@@ -163,7 +181,7 @@ def run(profile, destination):
     before = sample()
     start = time.time()
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR")}
-    env.update(PROFILE=profile, RUN_ID=secrets.token_hex(16), NO_PROXY="*")
+    env.update(PROFILE=profile, RUN_ID=secrets.token_hex(16), GATEWAY_PORT=str(PORTS[8080]), NO_PROXY="*")
     process = subprocess.run(["k6", "run", "--no-usage-report", "--no-color", "--quiet",
                               str(ROOT / "load/scenarios.js")], stdout=subprocess.PIPE, env=env,
                              timeout=70, text=True)
@@ -192,6 +210,9 @@ def main():
     parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--out", type=Path, default=ROOT / "tmp/load")
     args = parser.parse_args()
+    PORTS.update({8080: published_port("gateway", 8080), 9090: published_port("prometheus", 9090)})
+    for var, port in (("PORT", 8080), ("PROM_PORT", 9090)):
+        require(not os.environ.get(var) or os.environ[var] == str(PORTS[port]), f"wrong Compose port for {var}")
     args.out.mkdir(exist_ok=True, parents=True)
     status = request("/control/status")
     require(status["ready"] == [True, True] and not any(status[k] for k in ("burst", "slow", "trial")),

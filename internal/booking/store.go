@@ -14,8 +14,11 @@ import (
 //go:embed 001_inventory.sql
 var inventorySQL string
 
-// Migrate serializes initial deployment even when multiple replicas start together.
-// The migration marker is committed in the same transaction as the schema and seed.
+//go:embed 002_lineup.sql
+var lineupSQL string
+
+// Migrate serializes startup across replicas. Append new steps in version order.
+// Each marker is committed atomically with the change it records.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(792512, 1)"); err != nil {
@@ -24,12 +27,19 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS ticketdrop_migrations (version integer PRIMARY KEY)"); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "INSERT INTO ticketdrop_migrations VALUES (1) ON CONFLICT DO NOTHING")
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
+		for i, migration := range []string{inventorySQL, lineupSQL} {
+			tag, err := tx.Exec(ctx, "INSERT INTO ticketdrop_migrations VALUES ($1) ON CONFLICT DO NOTHING", i+1)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				continue
+			}
+			if _, err := tx.Exec(ctx, migration); err != nil {
+				return err
+			}
 		}
-		_, err = tx.Exec(ctx, inventorySQL)
-		return err
+		return nil
 	})
 }
 

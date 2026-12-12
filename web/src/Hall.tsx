@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ArrowRight, Check, LoaderCircle, RefreshCw, X } from 'lucide-react'
-import { message, money, position, request, validHall, type Hall, type Seat, type Show } from './model'
+import { HttpError, message, money, position, request, validHall, type Hall, type Seat, type Show } from './model'
 
 const rows = Array.from('ABCDEFGH')
 const columns = Array.from({ length: 12 }, (_, i) => i + 1)
@@ -41,6 +41,7 @@ function Equalizer() {
 export function SeatPicker({ show, selected, select, locked, reserve, queue, notice, pending, revision }: HallProps) {
   const [hall, setHall] = useState<Hall>()
   const [error, setError] = useState('')
+  const [overloaded, setOverloaded] = useState(false)
   const [retry, setRetry] = useState(0)
   const summary = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState('A1')
@@ -68,8 +69,12 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
         if (poll.signal.aborted) return
         setHall(data)
         setError('')
+        setOverloaded(false)
       } catch (failure) {
-        if (!stopped && active === poll) setError(message(failure))
+        if (!stopped && active === poll) {
+          setError(message(failure))
+          setOverloaded(failure instanceof HttpError && failure.status === 429)
+        }
       } finally { clearTimeout(timeout) }
       if (!stopped && active === poll) timer = window.setTimeout(refresh, 3000)
     }
@@ -96,7 +101,7 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
   }, [picked, locked, select])
 
   useEffect(() => {
-    if (selected && window.matchMedia('(max-width: 820px)').matches) {
+    if (selected) {
       summary.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     }
   }, [selected])
@@ -113,7 +118,7 @@ export function SeatPicker({ show, selected, select, locked, reserve, queue, not
     <div className="picker-title">
       <h2>Выберите место</h2>
       <span className={'live' + (error ? ' offline' : '')}>
-        <i />{error ? 'Нет связи' : hall ? 'Свободно ' + available.length + ' из 96' : 'Обновляем'}
+        <i />{overloaded ? 'Большой спрос' : error ? 'Нет связи' : hall ? 'Свободно ' + available.length + ' из 96' : 'Обновляем'}
       </span>
     </div>
     <div className="legend" role="group" aria-label="Подсветить места по цене">

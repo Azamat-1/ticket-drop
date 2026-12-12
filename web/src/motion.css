@@ -31,8 +31,8 @@
 @media (max-width: 380px) { .motion { width: 30px; height: 30px; } }
 
 :root { --ray: 51 117 255; --edge: 106 206 255; }
-:root:has(.cover.orbit) { --ray: 144 73 255; --edge: 208 148 255; }
-:root:has(.cover.pulse) { --ray: 255 68 35; --edge: 255 162 94; }
+:root:has(.cover.orbit) { --ray: 25 142 139; --edge: 255 202 111; }
+:root:has(.cover.pulse) { --ray: 148 66 207; --edge: 255 123 153; }
 .rig {
   position: fixed;
   overflow: hidden;
@@ -96,7 +96,7 @@
   .rig svg { height: 86px; opacity: .26; }
 }
 :root[data-hidden] *, :root[data-hidden] *::before, :root[data-hidden] *::after,
-body:has(dialog[open]) :is(.rig *, .stage *, .cover .art),
+body:has(dialog[open]) :is(.rig *, .stage *),
 body:has(dialog[open]) .live i::after, body:has(dialog[open]) .stage::before {
   animation-play-state: paused !important;
 }

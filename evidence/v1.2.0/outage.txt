@@ -1,0 +1,7 @@
+2026-12-12T02:43:53Z stable {"available":95,"duplicates":0,"held":0,"sold":1}
+2026-12-12T02:43:54Z health=200 ready=503 events=503
+Alertmanager · firing · DatabaseDown · Ни одна доступная реплика не видит PostgreSQL
+2026-12-12T02:44:01Z restarting database
+Alertmanager · resolved · DatabaseDown · Ни одна доступная реплика не видит PostgreSQL
+2026-12-12T02:44:07Z PASS ready=200, data unchanged {"available":95,"duplicates":0,"held":0,"sold":1}
+PASS original paid lab ticket still valid after DB recovery

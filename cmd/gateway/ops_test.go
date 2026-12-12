@@ -33,6 +33,8 @@ func TestCanaryDistinguishesFailedReadFromIncompleteMap(t *testing.T) {
 		{mapResponse{200, `{"event_id":"lab"}`}, 0, "некорректная карта мест"},
 		{mapResponse{200, `{"event_id":"lab","seats":[]}`}, 0, ""},
 		{mapResponse{200, `{"event_id":"lab","seats":[{"id":"A1"}]}`}, 1, ""},
+		{mapResponse{200, `{"event_id":"lab","seats":[{"id":"A1"},{"id":"A1"}]}`}, 0, "некорректное или повторяющееся место"},
+		{mapResponse{200, `{"event_id":"lab","seats":[{"id":"H13"}]}`}, 0, "некорректное или повторяющееся место"},
 	} {
 		labClient = &http.Client{Transport: tc.response}
 		n, err := seatCount()

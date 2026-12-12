@@ -22,7 +22,7 @@ func TestSettings(t *testing.T) {
 	if err != nil || opt.HoldTTL != 180*time.Second || opt.LabEnabled || opt.Candidate || opt.DBLatency != 0 {
 		t.Fatal("unsafe defaults")
 	}
-	for k, v := range map[string]string{"LAB_ENABLED": "invalid", "LAB_CANDIDATE": "true", "HOLD_TTL_SECONDS": "0", "DB_LATENCY_MS": "9999999999"} {
+	for k, v := range map[string]string{"LAB_ENABLED": "invalid", "LAB_CANDIDATE": "true", "HOLD_TTL_SECONDS": "0", "DB_LATENCY_MS": "4001"} {
 		t.Setenv(k, v)
 		if _, err := options(); err == nil {
 			t.Errorf("%s accepted invalid value", k)

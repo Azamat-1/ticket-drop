@@ -5,7 +5,7 @@ import '@fontsource-variable/manrope'
 import '@fontsource/bebas-neue/latin-400.css'
 import './style.css'
 import { accessHold, byID, HttpError, message, money, newKey, position, readReservation, readTickets, request,
-  saveReservation, saveTickets, shows, validTicket, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
+  saveReservation, saveTickets, serverTime, shows, validTicket, venue, type Hold, type Reservation, type Show, type Ticket } from './model'
 import { MotionControl, StageLights } from './Motion'
 import { Poster } from './Poster'
 import { SeatPicker } from './Hall'
@@ -23,6 +23,7 @@ function App() {
   const [ticket, setTicket] = useState<Ticket>()
   const [panel, setPanel] = useState<Panel>('none')
   const [reservation, setReservation] = useState<Reservation | null>(initial)
+  const [volatile, setVolatile] = useState(false)
   const [held, setHeld] = useState<Exclude<Hold, Ticket>>()
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState('')
@@ -32,12 +33,24 @@ function App() {
   const walletButton = useRef<HTMLButtonElement>(null)
   const focusAfter = useRef<'wallet' | 'seat' | 'show' | 'resume' | null>(null)
   const lastSeat = useRef('')
+  // A dismissed booking dialog must not lock the hall forever. Only the
+  // server can tell an expired reservation from a payment with a lost reply.
+  useEffect(() => {
+    if (!held || !reservation || busy || problem || (panel !== 'booking' && panel !== 'none')) return
+    const delay = Math.max(500, Date.parse(held.expires_at) - serverTime() + 150)
+    const timer = window.setTimeout(() => void update(reservation, 'check'), delay)
+    return () => clearTimeout(timer)
+  }, [held, reservation, busy, problem, panel])
   useEffect(() => {
     if (panel !== 'none' || busy || !focusAfter.current) return
     const where = focusAfter.current
     focusAfter.current = null
     if (where === 'wallet') walletButton.current?.focus()
-    else if (where === 'show') document.querySelector<HTMLElement>('h1')?.focus({preventScroll: true})
+    else if (where === 'show') {
+      const title = document.querySelector('h1')
+      title?.focus({ preventScroll: true })
+      title?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
     else if (where === 'resume') document.querySelector<HTMLButtonElement>('.summary .primary')?.focus()
     else document.getElementById('seat-' + lastSeat.current)?.focus()
   }, [panel, busy, show])
@@ -66,6 +79,7 @@ function App() {
   function clearBooking() {
     focusAfter.current = 'seat'
     setReservation(null)
+    setVolatile(false)
     setHeld(undefined)
     saveReservation(null)
     setSeat('')
@@ -94,7 +108,7 @@ function App() {
     setNotice('')
     setProblem('')
     setReservation(order)
-    saveReservation(order)
+    setVolatile(!saveReservation(order))
     try {
       const result = await accessHold(order, action)
       if (!result || result.status === 'released' || result.status === 'expired') {
@@ -111,7 +125,7 @@ function App() {
         setPanel('pass')
       } else {
         const current = { ...order, id: result.id }
-        saveReservation(current)
+        setVolatile(!saveReservation(current))
         setReservation(current)
         setHeld(result)
         setSeat('')
@@ -119,8 +133,14 @@ function App() {
         refresh(n => n + 1)
       }
     } catch (error) {
-      if (error instanceof HttpError && (error.status === 404 ||
-          ['seat_taken', 'key_conflict', 'hold_expired', 'hold_released'].includes(error.code))) {
+      // Admission errors exclude a write only for a brand new attempt. A
+      // rejected retry tells us nothing about the outcome of its predecessor.
+      const fresh = !reservation && !order.id
+      if (error instanceof HttpError && (
+          (fresh && ((error.status === 429 && error.code === 'queue_full') ||
+            (error.status === 503 && error.code === 'not_ready'))) ||
+          (error.status === 404 && ['hold_not_found', 'event_not_found'].includes(error.code)) ||
+          (error.status === 409 && ['seat_taken', 'key_conflict', 'hold_expired', 'hold_released'].includes(error.code)))) {
         clearBooking()
         setNotice(message(error))
       } else {
@@ -196,9 +216,7 @@ function App() {
       <Dialog title={problem ? 'Уточните статус брони' : held ? 'Место забронировано' : 'Проверяем бронь'}
         close={busy ? undefined : close}>
         {held && <>
-          <Countdown until={held.expires_at} onEnd={() => {
-            if (!problem && !busy) void update(reservation, 'check')
-          }} />
+          <Countdown until={held.expires_at} />
           <div className="order">
             <h3>{show.name}</h3>
             <p>{show.date} 2027 в {show.time}</p>
@@ -207,6 +225,7 @@ function App() {
           </div>
           <p className="hint">Демо-оплата. Карта не нужна, деньги не спишутся.</p>
         </>}
+        {volatile && <Message>Не обновляйте вкладку до получения билета. Браузер не сохранил данные брони.</Message>}
         {problem && <Message>{problem}</Message>}
         {busy ? <Progress queue={queue} /> :
           <>

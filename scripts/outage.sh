@@ -2,7 +2,8 @@
 # Interrupt the local Compose DB briefly. Do not run concurrently with k6.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base="http://127.0.0.1:${PORT:-8080}"
+source scripts/stack.sh
+base=$(service_url gateway 8080)
 db=$(docker compose ps -q db)
 [ -n "$db" ]
 status() { curl --max-time 4 -sS -o /dev/null -w '%{http_code}' "$base$1"; }

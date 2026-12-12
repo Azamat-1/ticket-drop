@@ -12,7 +12,7 @@ def result(timestamp, count):
     return {"data": {"result": [
         row("up", 1), row("process_start_time_seconds", 100),
         row("ticketdrop_gateway_requests_total", count, code="200"),
-        row("ticketdrop_gateway_duration_seconds_bucket", count, le="+Inf"),
+        *[row("ticketdrop_gateway_duration_seconds_bucket", count, le=str(bound)) for bound in (*run.BOUNDS, "+Inf")],
     ]}}
 
 
@@ -35,6 +35,23 @@ class Sampling(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "gateway 1002, k6 1000"):
             run.compare(first, last, {"http_reqs": {"count": 1000}})
 
+    @patch("run.time.sleep")
+    @patch("run.request")
+    def test_reject_incomplete_gateway_histogram(self, request, sleep):
+        incomplete = result(203, 195)
+        del incomplete["data"]["result"][3]
+        request.side_effect = [{"seen": 195}, {"data": {"result": [200, "200.2"]}}, incomplete]
+        with self.assertRaisesRegex(RuntimeError, "incomplete gateway histogram"):
+            run.sample()
+
+    def test_reject_errors_substituted_for_success(self):
+        initial = {"scrape_ms": 203000, "codes": {"200": 0}}
+        final = {"process_start": 100, "codes": {"200": 0, "503": 100}}
+        stats = {key: {"count": 0} for key in ("created", "taken", "rejected")}
+        stats.update(ok={"count": 100}, http_reqs={"count": 100})
+        with self.assertRaisesRegex(RuntimeError, "unexpected count for 200"):
+            run.compare(initial, final, stats)
+
 
 class Histogram(unittest.TestCase):
     def compare(self, before, after, count=100):
@@ -43,6 +60,7 @@ class Histogram(unittest.TestCase):
         final = {"process_start": 100, "codes": {"200": baseline + count}, "buckets": after}
         stats = {key: {"count": 0} for key in ("created", "taken", "rejected")}
         stats["http_reqs"] = {"count": count}
+        stats["ok"] = {"count": count}
         return run.compare(initial, final, stats)
 
     def test_quantile_in_infinite_bucket_uses_highest_finite_bound(self):

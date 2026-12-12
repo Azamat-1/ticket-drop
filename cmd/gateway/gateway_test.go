@@ -98,3 +98,85 @@ func TestNoIDsInLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestFailoverOnlyReplaysSafeReads(t *testing.T) {
+	oldTransport := http.DefaultTransport
+	first, second := live[0].Swap(true), live[1].Swap(true)
+	oldTick, oldTrial := tick.Load(), trial.Load()
+	t.Cleanup(func() {
+		http.DefaultTransport = oldTransport
+		live[0].Store(first)
+		live[1].Store(second)
+		tick.Store(oldTick)
+		trial.Store(oldTrial)
+	})
+	for _, tc := range []struct {
+		method    string
+		path      string
+		candidate uint64
+		want      int
+		upstreams string
+	}{
+		{"GET", "/api/events", 0, 200, "api standby"},
+		{"HEAD", "/api/events", 0, 200, "api standby"},
+		{"GET", "/health", 0, 200, "standby api"},
+		{"DELETE", "/api/holds/id", 0, 502, "api"},
+		{"POST", "/api/holds", 0, 502, "api"},
+		{"GET", "/api/events/lab/seats", 1, 502, "candidate"},
+	} {
+		tick.Store(1)
+		live[0].Store(tc.path != "/health")
+		live[1].Store(tc.path != "/health")
+		trial.Store(tc.candidate)
+		var attempts []string
+		var id string
+		http.DefaultTransport = proxyTransport(func(r *http.Request) (*http.Response, error) {
+			attempts = append(attempts, r.URL.Hostname())
+			if len(attempts) == 1 {
+				id = r.Header.Get("X-Request-ID")
+				return nil, io.ErrUnexpectedEOF
+			}
+			if id == "" || r.Header.Get("X-Request-ID") != id || r.Host != r.URL.Host {
+				t.Fatal("retry lost request identity or target host")
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody}, nil
+		})
+		w := httptest.NewRecorder()
+		proxyAPI(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != tc.want || strings.Join(attempts, " ") != tc.upstreams {
+			t.Errorf("%s %s: HTTP %d, attempts %v", tc.method, tc.path, w.Code, attempts)
+		}
+	}
+}
+
+func TestPlannedStopSerializesProbe(t *testing.T) {
+	before, previous := http.DefaultTransport, client
+	first, second := live[0].Swap(true), live[1].Swap(true)
+	t.Cleanup(func() {
+		http.DefaultTransport, client = before, previous
+		live[0].Store(first)
+		live[1].Store(second)
+	})
+	http.DefaultTransport = proxyTransport(func(req *http.Request) (*http.Response, error) {
+		if probeMu[0].TryLock() {
+			probeMu[0].Unlock()
+			t.Errorf("request %s raced with planned stop", req.URL.Path)
+		}
+		if req.URL.Path == "/stop" && live[0].Load() {
+			t.Error("traffic not drained before stop")
+		}
+		return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+	})
+	client = &http.Client{}
+	if ok, _ := checkReplica(0, hosts[0]); !ok {
+		t.Fatal("probe failed")
+	}
+	r := httptest.NewRequest("POST", "http://localhost/control/stop", nil)
+	r.Header.Set("X-Ticket-Drop", "lab")
+	r.SetPathValue("action", "stop")
+	w := httptest.NewRecorder()
+	action(w, r)
+	if w.Code != 202 || live[0].Load() || !live[1].Load() {
+		t.Errorf("stop failed: %d", w.Code)
+	}
+}

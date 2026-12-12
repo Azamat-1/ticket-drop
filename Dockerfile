@@ -35,8 +35,10 @@ HEALTHCHECK --interval=3s --timeout=2s --start-period=4s --retries=3 CMD ["/app"
 ENTRYPOINT ["/app"]
 
 FROM base AS gateway
+LABEL org.opencontainers.image.title=ticketdrop-gateway
 COPY --from=build-gateway /out/app /app
 COPY --from=web /src/dist /www
 
 FROM base AS api
+LABEL org.opencontainers.image.title=ticketdrop-api
 COPY --from=build-api /out/app /app

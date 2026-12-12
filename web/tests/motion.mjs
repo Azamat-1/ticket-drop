@@ -21,7 +21,7 @@ try {
   for (const effect of ['spotlight', 'tide', 'sweep', 'meter']) assert.ok(animated.includes(effect), effect)
   const light = () => page.locator('.rig').evaluate(el => getComputedStyle(el).color)
   const neon = await light()
-  await button(page, 'Выбрать концерт ORBIT').click()
+  await button(page, 'Выбрать концерт ELDEN RING').click()
   await page.waitForFunction(() => document.activeElement?.tagName === 'H1')
   await page.waitForFunction(color => getComputedStyle(document.querySelector('.rig')).color !== color, neon)
   await page.locator('.seat[data-price]').first().click()
@@ -36,9 +36,10 @@ try {
   await page.reload()
   await button(page, 'Включить анимацию').waitFor()
   assert.deepEqual(await motion(page), [])
-  for (const width of [320, 390, 768, 821, 1024]) {
+  for (const width of [320, 390, 768, 821, 1024, 1121, 1150, 1201]) {
     await page.setViewportSize({ width, height: 820 })
     await fits(page)
+    assert.ok(await page.locator('.lineup').evaluate(el=>el.scrollWidth <= el.clientWidth + 1))
   }
   console.log('PASS — changing stage lights, keyboard focus, modal pause, saved preference, responsive layout')
 
@@ -52,7 +53,7 @@ try {
   console.log('PASS — reduced motion including dialog backdrop')
 
   // Simulate an accepted command followed by a lost status response.
-  let commands = 0, loseStatus = false
+  let commands = 0, loseStatus = false, malformed = true
   await page.route('**/control/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/control/queue-off' && route.request().method() === 'POST') {
@@ -61,12 +62,18 @@ try {
       return route.fulfill({ status: 202, body: '' })
     }
     if (path !== '/control/status') return route.abort()
+    if (malformed) return route.fulfill({ json: {} })
     if (loseStatus) return route.fulfill({ status: 503, body: '' })
     return route.fulfill({ json: { ready: [true, true], seen: 1, trial: false, queue: !commands,
-      waiting: 0, active: 0, slow: 0, burst: 0, lost: 0, history: [], events: [], grafana_port: '17300' } })
+      waiting: 0, active: 0, slow: 0, burst: 0, lost: 0,
+      history: [{ at: Date.now(), rps: 0, p95: 0, fail: 0, waiting: 0 }], events: [], grafana_port: '17300' } })
   })
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto(new URL('/ops/', base).href)
+  await page.getByRole('alert').waitFor()
+  malformed = false
+  await button(page, 'Выключить очередь').waitFor()
+  assert.match(await page.locator('.graph').nth(1).locator('strong').innerText(), /—/)
   await button(page, 'Выключить очередь').click()
   await page.getByText(/Нет связи со шлюзом/).waitFor()
   assert.equal(commands, 1)

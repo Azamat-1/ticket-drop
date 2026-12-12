@@ -35,8 +35,9 @@ func options() (booking.Options, error) {
 		return booking.Options{}, errors.New("HOLD_TTL_SECONDS must be between 1 and 86400")
 	}
 	delay, err := strconv.Atoi(env("DB_LATENCY_MS", "0"))
-	if err != nil || delay < 0 || delay > 9000 {
-		return booking.Options{}, errors.New("DB_LATENCY_MS must be between 0 and 9000")
+	// Leave time to read the request body before the server's 5 s deadline.
+	if err != nil || delay < 0 || delay > 4000 {
+		return booking.Options{}, errors.New("DB_LATENCY_MS must be between 0 and 4000")
 	}
 	lab, err := strconv.ParseBool(env("LAB_ENABLED", "false"))
 	if err != nil {

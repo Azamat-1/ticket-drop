@@ -78,9 +78,11 @@ services:
       target: gateway
       args: *args
     depends_on:
-      api: {condition: service_healthy}
-      standby: {condition: service_healthy}
-      candidate: {condition: service_healthy}
+      # The gateway decides readiness from either stable replica. A failed
+      # lab candidate must never hold the public listener back.
+      api: {condition: service_started}
+      standby: {condition: service_started}
+      candidate: {condition: service_started}
     environment:
       LAB_ENABLED: "true"
       GOMEMLIMIT: 128MiB

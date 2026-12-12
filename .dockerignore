@@ -11,3 +11,9 @@ web/node_modules
 web/dist
 web/test-results
 web/playwright-report
+**/.env*
+**/.npmrc
+**/*.log
+**/*.pem
+**/*.key
+**/.DS_Store

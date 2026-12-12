@@ -1,7 +1,10 @@
 export const shows = [
-  { id: 'neon', name: 'NEON TIDE', date: '17 апреля', time: '20:00', style: 'Виртуальная сцена' },
-  { id: 'orbit', name: 'ORBIT', date: '8 мая', time: '19:00', style: 'Техно' },
-  { id: 'pulse', name: 'PULSE', date: '22 мая', time: '20:00', style: 'Инди-рок' },
+  { id: 'neon', name: 'NEON TIDE', date: '17 апреля', time: '20:00', style: 'Виртуальная сцена',
+    subtitle: 'Хацунэ Мику', art: 'neon', thumb: 'neon' },
+  { id: 'orbit', name: 'ELDEN RING', date: '8 мая', time: '19:00', style: 'Музыка из игр',
+    subtitle: 'Симфонический оркестр', art: 'elden-ring', thumb: 'elden-ring-thumb' },
+  { id: 'pulse', name: 'LADY GAGA', date: '22 мая', time: '20:00', style: 'Дарк-поп',
+    subtitle: 'The Witcher 4 × Jujutsu Kaisen', art: 'lady-gaga', thumb: 'lady-gaga-thumb' },
 ] as const
 
 export type Show = typeof shows[number]
@@ -121,16 +124,32 @@ export async function accessHold(reservation: Reservation, action: 'check' | 'ca
 }
 
 const storage = { tickets: 'ticketdrop.tickets', hold: 'ticketdrop.reservation' }
-export function readTickets(): Ticket[] {
+let unsaved: Ticket[] = []
+
+function storedTickets(source: 'localStorage' | 'sessionStorage'): Ticket[] {
   try {
-    const items = JSON.parse(localStorage.getItem(storage.tickets) || '[]')
+    const items = JSON.parse(window[source].getItem(storage.tickets) || '[]')
     return Array.isArray(items) ? items.filter(validTicket) : []
   } catch { return [] }
 }
 
+export function readTickets(): Ticket[] {
+  const items = [...unsaved, ...storedTickets('sessionStorage'), ...storedTickets('localStorage')]
+  return [...new Map(items.map(t => [t.ticket_id, t])).values()]
+}
+
 export function saveTickets(tickets: Ticket[]) {
-  try { localStorage.setItem(storage.tickets, JSON.stringify(tickets)); return true }
-  catch { return false }
+  const serialized = JSON.stringify(tickets)
+  try {
+    localStorage.setItem(storage.tickets, serialized)
+  } catch {
+    unsaved = tickets
+    try { sessionStorage.setItem(storage.tickets, serialized) } catch { /* Memory only. */ }
+    return false
+  }
+  unsaved = []
+  try { sessionStorage.removeItem(storage.tickets) } catch { /* Already persisted. */ }
+  return true
 }
 
 export function readReservation(): Reservation | null {
@@ -141,9 +160,10 @@ export function readReservation(): Reservation | null {
   } catch { return null }
 }
 
-export function saveReservation(value: Reservation | null) {
+export function saveReservation(value: Reservation | null): boolean {
   try {
     if (value) sessionStorage.setItem(storage.hold, JSON.stringify(value))
     else sessionStorage.removeItem(storage.hold)
-  } catch { /* The current tab still keeps the reservation in memory. */ }
+    return true
+  } catch { return false }
 }

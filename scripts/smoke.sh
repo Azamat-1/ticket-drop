@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Only the hidden lab inventory may be changed by this test.
 set -euo pipefail
-base="http://127.0.0.1:${PORT:-8080}"
+cd "$(dirname "$0")/.."
+source scripts/stack.sh
+base=$(service_url gateway 8080)
 body=$(mktemp)
 cleanup() {
   curl -qsS --noproxy '*' --max-time 8 -X POST "$base/api/lab/reset" >/dev/null || true
@@ -25,7 +27,7 @@ request GET /health 200
 assert_json '.status=="ok" and (.version|length)>0 and (.revision|length)>0'
 request GET /ready 200
 request GET /api/events 200
-assert_json '(.events|map(.id))==["neon","orbit","pulse"] and all(.events[];.total==96)'
+assert_json '(.events|map([.id,.name]))==[["neon","NEON TIDE"],["orbit","ELDEN RING"],["pulse","LADY GAGA"]] and all(.events[];.total==96)'
 request POST /api/lab/reset 204
 trap cleanup EXIT
 request GET /api/events/lab/seats 200

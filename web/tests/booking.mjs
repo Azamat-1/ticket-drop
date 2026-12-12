@@ -1,11 +1,11 @@
-// Run only against a disposable local stack. A successful test sells one demo seat.
+// Run only against a disposable local stack. Sells one demo seat per show.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8080/')
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname), 'Expected a local test server')
 assert.ok(process.env.CI === 'true' || process.env.E2E_ALLOW_PURCHASE === '1',
-  'Use a fresh test stack and set E2E_ALLOW_PURCHASE=1 for one demo purchase')
+  'Use a fresh test stack and set E2E_ALLOW_PURCHASE=1 for three demo purchases')
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined })
 const errors = []
@@ -21,9 +21,14 @@ try {
   assert.equal(await button(page, 'Забронировать').isDisabled(), true)
   assert.equal(await page.locator('a[href="/ops/"]').count(), 1)
 
-  for (const name of ['ORBIT', 'PULSE', 'NEON TIDE']) {
+  const catalog = (await (await page.request.get(new URL('/api/events', base).href)).json()).events
+  assert.deepEqual(catalog.map(e => e.name), ['NEON TIDE', 'ELDEN RING', 'LADY GAGA'])
+  for (const {name, id} of [...catalog.slice(1), catalog[0]]) {
     await button(page, 'Выбрать концерт ' + name).click()
     await page.getByRole('heading', { name, exact: true }).waitFor()
+    const cover = page.locator('.cover.' + id + ' .art')
+    await cover.evaluate(img => img.decode())
+    assert.equal(await cover.evaluate(img => img.getAnimations().length), 0)
     await page.locator('.seat[data-price]').first().waitFor()
   }
 
@@ -80,6 +85,7 @@ try {
   await button(page, /Мои билеты/).click()
   await page.locator('.wallet-item').click()
   assert.equal(await passLink.getAttribute('href'), url.href)
+  await button(page, 'Закрыть').click()
 
   const visitor = await browser.newPage()
   visitor.on('pageerror', error => errors.push(error.message))
@@ -87,6 +93,28 @@ try {
   await visitor.getByText('Билет действителен').waitFor()
   await visitor.goto(base.origin + '/?ticket=invalid')
   await visitor.getByText(/Билет не найден/).waitFor()
+  for (const { id, name } of catalog.slice(1)) {
+    await button(page, 'Выбрать концерт ' + name).click()
+    await page.locator('.seat[data-price]').first().click()
+    await button(page, 'Забронировать').click()
+    await page.getByRole('dialog').getByText(name, {exact: true}).waitFor()
+    await button(page, /Оплатить/).click()
+    const link = await passLink.getAttribute('href')
+    assert.equal(new URL(link).origin, base.origin)
+    await visitor.goto(link)
+    await visitor.getByText('Билет действителен').waitFor()
+    assert.equal(await visitor.locator('.pass-top.' + id + ' strong').innerText(), name)
+    await visitor.locator('.pass-top img').evaluate(img => img.decode())
+    await button(page, 'Закрыть').click()
+  }
+  await page.reload()
+  await button(page, /Мои билеты/).click()
+  assert.equal(await page.locator('.wallet-item').count(), 3)
+  for (const { id, name } of catalog) {
+    const item = page.locator('.wallet-item').filter({hasText: name})
+    await item.locator('.thumb.' + id + ' img').evaluate(img => img.decode())
+  }
+  console.log('PASS — all three posters, purchases, guest verifications and wallet thumbnails')
   assert.deepEqual(errors, [])
   console.log('PASS — mobile payment, QR link, saved ticket, public verification and invalid code')
 } finally {

@@ -11,6 +11,14 @@ export function Dialog({ title, close, children }: { title: string; close?: () =
     dialog.showModal()
     return () => dialog.close()
   }, [])
+  useLayoutEffect(() => {
+    // When a progress indicator replaces the focused button, restore the
+    // keyboard target as soon as an action becomes available again.
+    const dialog = ref.current!
+    if (document.activeElement === document.body || document.activeElement === dialog) {
+      dialog.querySelector<HTMLButtonElement>('button.primary, button.icon-button')?.focus()
+    }
+  })
   return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={e => { e.preventDefault(); close?.() }}
     onClick={event => { if (event.target === event.currentTarget) close?.() }}>
     <div className="dialog-body">
@@ -85,7 +93,7 @@ export function Wallet({ tickets, choose }: { tickets: Ticket[]; choose: (ticket
       : tickets.map(item => {
         const show = byID(item.event_id)!
         return <button key={item.ticket_id} className="wallet-item" onClick={() => choose(item)}>
-          <span className={'thumb ' + show.id}><Artwork show={show} /></span>
+          <span className={'thumb ' + show.id}><Artwork show={show} thumbnail /></span>
           <span><b>{show.name}</b><small>{show.date}, {show.time}</small><small>{position(item.seat_id)}</small></span>
           <ChevronRight size={18} />
         </button>
@@ -94,16 +102,13 @@ export function Wallet({ tickets, choose }: { tickets: Ticket[]; choose: (ticket
   </>
 }
 
-export function Countdown({ until, onEnd }: { until: string; onEnd: () => void }) {
+export function Countdown({ until }: { until: string }) {
   const [time, setTime] = useState(serverTime)
   const remaining = Math.max(0, Math.ceil((Date.parse(until) - time) / 1000))
   useEffect(() => {
     const interval = window.setInterval(() => setTime(serverTime()), 500)
     return () => clearInterval(interval)
   }, [])
-  useEffect(() => {
-    if (time >= Date.parse(until)) onEnd()
-  }, [time, until])
   return <div className={'timer' + (remaining < 30 ? ' urgent' : '')}>
     <Clock3 size={19} /> До конца брони
     <b role="timer">{String(Math.floor(remaining / 60)).padStart(2, '0')}:{String(remaining % 60).padStart(2, '0')}</b>

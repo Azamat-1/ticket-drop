@@ -31,7 +31,7 @@ type Server struct {
 	opts       Options
 	db         store
 	log        *slog.Logger
-	metrics    metrics
+	metrics    *metrics
 	delayUntil atomic.Int64
 }
 
@@ -166,9 +166,13 @@ func (s *Server) events(r *http.Request) response {
 	}
 	list := make([]event, 0, 3)
 	for _, id := range eventIDs {
-		if id != "lab" && data[id] != nil {
-			list = append(list, data[id].event)
+		if id == "lab" {
+			continue
 		}
+		if data[id] == nil || data[id].event.Total != seatsPerEvent {
+			return fail(503, "inventory_unavailable")
+		}
+		list = append(list, data[id].event)
 	}
 	return response{200, map[string][]event{"events": list}, ""}
 }
@@ -179,7 +183,7 @@ func (s *Server) seats(r *http.Request) response {
 		return fail(404, "event_not_found")
 	}
 	data, err := s.db.inventory(r.Context(), id)
-	if err != nil || data[id] == nil {
+	if err != nil || data[id] == nil || data[id].event.Total != seatsPerEvent {
 		return fail(503, "inventory_unavailable")
 	}
 	return response{200, s.visibleMap(data[id].layout), id}

@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -36,6 +37,7 @@ var (
 	trial, turn     atomic.Uint64
 	tick            atomic.Uint64
 	live            [2]atomic.Bool
+	probeMu         [2]sync.Mutex
 	hosts           = [2]string{"api", "standby"}
 	counts          = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "ticketdrop_gateway_requests_total", Help: "Responses from the public API"}, []string{"code"})
 	latency         = prometheus.NewHistogram(prometheus.HistogramOpts{Name: "ticketdrop_gateway_duration_seconds", Help: "Total duration including waiting", Buckets: []float64{.001, .0025, .005, .01, .02, .05, .1, .2, .3, .5, .75, 1, 2, 4, 8, 12}})
@@ -132,8 +134,8 @@ func monitor(ctx context.Context, i int, h string) {
 	defer ticker.Stop()
 	first := true
 	for {
-		ok := probe("http://" + h + ":8080/ready")
-		if live[i].Swap(ok) != ok || first {
+		ok, changed := checkReplica(i, h)
+		if changed || first {
 			first = false
 			label := "нет связи"
 			if ok {
@@ -148,6 +150,20 @@ func monitor(ctx context.Context, i int, h string) {
 		}
 	}
 }
+
+// Serialize a probe with a planned stop of this replica. A probe that started
+// before the drain must not put a stopped instance back into rotation.
+func checkReplica(i int, h string) (ok, changed bool) {
+	probeMu[i].Lock()
+	defer probeMu[i].Unlock()
+	ok = probe("http://" + h + ":8080/ready")
+	return ok, live[i].Swap(ok) != ok
+}
+
+type proxyTransport func(*http.Request) (*http.Response, error)
+
+func (f proxyTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func respond(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -244,6 +260,22 @@ func proxyAPI(w http.ResponseWriter, r *http.Request) {
 		target = "candidate"
 	}
 	proxy := httputil.ReverseProxy{
+		// A replica can exit between readiness checks. Only retry bodyless
+		// reads on transport errors, under the original deadline. Never mask
+		// a canary failure or replay a write.
+		Transport: proxyTransport(func(req *http.Request) (*http.Response, error) {
+			resp, err := http.DefaultTransport.RoundTrip(req)
+			if err == nil || req.Context().Err() != nil || target == "candidate" ||
+				(req.Method != "GET" && req.Method != "HEAD") || req.Body != nil ||
+				(req.URL.Path != "/health" && !live[1-i].Load()) {
+				return resp, err
+			}
+			retry := req.Clone(req.Context())
+			target = hosts[1-i]
+			retry.URL.Host = target + ":8080"
+			retry.Host = retry.URL.Host
+			return http.DefaultTransport.RoundTrip(retry)
+		}),
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.URL.Scheme = "http"
 			p.Out.URL.Host = target + ":8080"

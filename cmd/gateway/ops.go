@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"sync"
@@ -159,6 +160,8 @@ func action(w http.ResponseWriter, r *http.Request) {
 		queued.Store(false)
 		note("Очередь отключена · перегрузка вернёт 429")
 	case "stop":
+		probeMu[0].Lock()
+		defer probeMu[0].Unlock()
 		if !live[1].Load() || !live[0].Swap(false) {
 			w.WriteHeader(409)
 			return
@@ -237,6 +240,8 @@ func simulate(until int64) {
 	}
 }
 
+var seatID = regexp.MustCompile(`^[A-H]([1-9]|1[0-2])$`)
+
 func seatCount() (int, error) {
 	resp, err := labClient.Get("http://127.0.0.1:8080/api/events/lab/seats")
 	if err != nil {
@@ -248,10 +253,17 @@ func seatCount() (int, error) {
 	}
 	var m struct {
 		EventID string `json:"event_id"`
-		Seats   []json.RawMessage
+		Seats   []struct{ ID string }
 	}
 	if json.NewDecoder(resp.Body).Decode(&m) != nil || m.EventID != "lab" || m.Seats == nil {
 		return 0, errors.New("некорректная карта мест")
+	}
+	seen := make(map[string]bool, len(m.Seats))
+	for _, seat := range m.Seats {
+		if !seatID.MatchString(seat.ID) || seen[seat.ID] {
+			return 0, errors.New("некорректное или повторяющееся место")
+		}
+		seen[seat.ID] = true
 	}
 	return len(m.Seats), nil
 }

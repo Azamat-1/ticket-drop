@@ -13,10 +13,14 @@ version=${1:-sha-$(git rev-parse --short=12 HEAD)}
 [[ "$version" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 2
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
+mkdir "$tmpdir/context"
+git archive "$rev" Dockerfile .dockerignore go.mod go.sum cmd internal web | tar -x -C "$tmpdir/context"
 for name in api gateway; do
   tag=ticketdrop-$name:$version
-  docker build --target "$name" --build-arg VERSION="$version" --build-arg REVISION="$rev" -t "$tag" . >&2
+  docker build --target "$name" --build-arg VERSION="$version" --build-arg REVISION="$rev" -t "$tag" "$tmpdir/context" >&2
   docker image ls --no-trunc "$tag"
+  test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.title"}}' "$tag")" = "ticketdrop-$name"
+  test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag")" = "$rev"
   docker image inspect -f 'bytes={{.Size}} revision={{index .Config.Labels "org.opencontainers.image.revision"}} user={{.Config.User}}' "$tag"
   portable="ticketdrop-$name:transfer-$$"
   docker tag "$tag" "$portable"

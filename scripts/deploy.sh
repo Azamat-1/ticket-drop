@@ -8,6 +8,8 @@ fail() { echo "$*" >&2; exit 2; }
 candidate=$1
 export APP_IMAGE="$candidate"
 target=$(docker image inspect -f '{{.Id}}' "$candidate") || fail "Missing local image: $candidate"
+role=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.title"}}' "$target")
+[ "$role" = ticketdrop-api ] || fail "Expected an image labelled ticketdrop-api. For older releases restore the complete versioned bundle."
 current=$(docker compose ps -q api) || fail "Cannot inspect the Compose project"
 [ -n "$current" ] && [[ "$current" != *$'\n'* ]] || fail "Expected one running api. Start the stack first."
 

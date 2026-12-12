@@ -20,7 +20,7 @@ import (
 
 // Only TEST_DATABASE_URL is accepted. Two independent pools share a fresh,
 // randomly named schema. Cleanup never truncates existing application data.
-func replicas(t *testing.T) [2]*Server {
+func emptyReplicas(t *testing.T) [2]*Server {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -56,23 +56,65 @@ func replicas(t *testing.T) [2]*Server {
 		t.Cleanup(pool.Close)
 		servers[i] = New(pool, Options{LabEnabled: true, HoldTTL: time.Minute}, slog.New(slog.DiscardHandler))
 	}
+	return servers
+}
+
+func migrateTogether(t *testing.T, servers [2]*Server) {
+	t.Helper()
+	ctx := t.Context()
 	migrations := make(chan error, 2)
 	for _, s := range servers {
 		go func() { migrations <- Migrate(ctx, s.db.pool) }()
 	}
 	for range servers {
 		if err := <-migrations; err != nil {
-			t.Fatalf("concurrent migration failed: %v", err)
+			t.Errorf("concurrent migration failed: %v", err)
 		}
 	}
+}
+
+func replicas(t *testing.T) [2]*Server {
+	t.Helper()
+	servers := emptyReplicas(t)
+	migrateTogether(t, servers)
 	return servers
+}
+
+func TestIntegrationLineupUpgrade(t *testing.T) {
+	s := emptyReplicas(t)
+	// Start from the real first migration and its version marker.
+	setup := "CREATE TABLE ticketdrop_migrations (version integer PRIMARY KEY); INSERT INTO ticketdrop_migrations VALUES (1);"
+	if _, err := s[0].db.pool.Exec(t.Context(), setup+inventorySQL); err != nil {
+		t.Fatal(err)
+	}
+	soldKey, heldKey := rand.Text(), rand.Text()
+	buy := decode[hold](t, send(s[0], "POST", "/api/holds", soldKey, `{"event_id":"orbit","seat_id":"A1"}`), 201)
+	sold := decode[hold](t, send(s[1], "POST", "/api/holds/"+buy.ID+"/confirm", soldKey, ""), 200)
+	held := decode[hold](t, send(s[0], "POST", "/api/holds", heldKey, `{"event_id":"pulse","seat_id":"A1"}`), 201)
+	migrateTogether(t, s)
+	migrateTogether(t, s)
+	events := decode[map[string][]event](t, send(s[0], "GET", "/api/events", "", ""), 200)["events"]
+	if len(events) != 3 || events[1] != (event{"orbit", "ELDEN RING", 95, 96}) || events[2] != (event{"pulse", "LADY GAGA", 95, 96}) {
+		t.Fatalf("incorrect inventory after upgrade: %+v", events)
+	}
+	if got := decode[ticket](t, send(s[1], "GET", "/api/tickets/"+sold.TicketID, "", ""), 200); got != (ticket{sold.TicketID, "orbit", "A1", "sold", 6500}) {
+		t.Fatal("original QR ticket changed")
+	}
+	if got := decode[hold](t, send(s[1], "GET", "/api/holds/"+held.ID, heldKey, ""), 200); got != held {
+		t.Fatal("original hold changed")
+	}
+	paid := decode[hold](t, send(s[0], "POST", "/api/holds/"+held.ID+"/confirm", heldKey, ""), 200)
+	if paid.Status != "sold" || paid.EventID != "pulse" || paid.TicketID == sold.TicketID {
+		t.Fatal("could not pay for the original reservation after upgrade")
+	}
 }
 
 func TestIntegrationLifecycle(t *testing.T) {
 	s := replicas(t)
 	expect(t, send(s[0], "GET", "/ready", "", ""), 200, "")
 	events := decode[map[string][]event](t, send(s[0], "GET", "/api/events", "", ""), 200)["events"]
-	if len(events) != 3 || events[0] != (event{"neon", "NEON TIDE", 96, 96}) || events[1].ID != "orbit" || events[2].ID != "pulse" {
+	if len(events) != 3 || events[0] != (event{"neon", "NEON TIDE", 96, 96}) ||
+		events[1] != (event{"orbit", "ELDEN RING", 96, 96}) || events[2] != (event{"pulse", "LADY GAGA", 96, 96}) {
 		t.Fatalf("unexpected catalog: %+v", events)
 	}
 	readMap := func() seatMap { return decode[seatMap](t, send(s[1], "GET", "/api/events/neon/seats", "", ""), 200) }
@@ -329,4 +371,27 @@ func TestIntegrationMissingInventory(t *testing.T) {
 	}
 	expect(t, send(s[1], "POST", "/api/holds", rand.Text(),
 		`{"event_id":"neon","seat_id":"H12"}`), 503, "inventory_unavailable")
+	expect(t, send(s[1], "GET", "/api/events/neon/seats", "", ""), 503, "inventory_unavailable")
+	expect(t, send(s[0], "GET", "/api/events", "", ""), 503, "inventory_unavailable")
+	expect(t, send(s[0], "GET", "/api/events/orbit/seats", "", ""), 200, "")
+	if _, err := s[0].db.pool.Exec(t.Context(), "DELETE FROM seats WHERE event_id='neon'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, send(s[1], "GET", "/api/events", "", ""), 503, "inventory_unavailable")
+}
+
+func TestIntegrationLineupRollback(t *testing.T) {
+	s := emptyReplicas(t)
+	pool := s[0].db.pool
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "CREATE TABLE ticketdrop_migrations (version integer PRIMARY KEY); INSERT INTO ticketdrop_migrations VALUES (1);"+inventorySQL+"DELETE FROM seats WHERE event_id='pulse'; DELETE FROM events WHERE id='pulse';"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, pool); err == nil {
+		t.Fatal("migration accepted incomplete catalog")
+	}
+	var clean bool
+	if err := pool.QueryRow(ctx, "SELECT name='ORBIT' AND NOT EXISTS (SELECT FROM ticketdrop_migrations WHERE version=2) FROM events WHERE id='orbit'").Scan(&clean); err != nil || !clean {
+		t.Fatalf("name or migration marker changed after failure: %v", err)
+	}
 }

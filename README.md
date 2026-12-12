@@ -6,7 +6,15 @@
 
 [![Выбор кресла на концерте NEON TIDE](evidence/ui/desktop.png)](evidence/ui/desktop.png)
 
-На витрине можно выбрать место, получить бронь на три минуты, подтвердить покупку и проверить билет по QR-коду. Оплата учебная. События вымышлены. На афише NEON TIDE изображена стилизованная 3D-версия [Хацунэ Мику](https://piapro.net/intl/en_character.html) © Crypton Future Media, INC. [Мобильная версия](evidence/ui/mobile.png) · [Билет](evidence/ui/ticket.png)
+На витрине можно выбрать место, получить бронь на три минуты, подтвердить покупку и проверить билет по QR-коду. Все события вымышлены, деньги не списываются. [Вид на телефоне](evidence/ui/mobile.png) · [Пример билета](evidence/ui/ticket.png)
+
+| Афиша | Сюжет иллюстрации | Ключ в API |
+|---|---|---|
+| [NEON TIDE](evidence/ui/desktop.png) | [Хацунэ Мику](https://piapro.net/intl/en_character.html) на виртуальной сцене | `neon` |
+| [ELDEN RING](evidence/ui/elden-ring.png) | Маления и алая бабочка на фоне [обложки игры](https://en.bandainamcoent.eu/elden-ring/elden-ring) | `orbit` |
+| [LADY GAGA](evidence/ui/lady-gaga.png) | Аурелия из [The Witcher 4](https://www.thewitcher.com/us/en/witcher4) на фоне битвы из [Jujutsu Kaisen](https://www.viz.com/manga-books/manga/jujutsu-kaisen-volume-26/product/8325) | `pulse` |
+
+Иллюстрации созданы для учебного проекта. Хацунэ Мику © Crypton Future Media, INC. Афиши не связаны с официальной продажей билетов. [Миграция каталога](internal/booking/002_lineup.sql) меняет только названия. Тест обновления проверяет ранее выпущенный билет и оплату действующей брони после одновременного запуска двух реплик.
 
 Свет сцены и фон меняют цвет при выборе концерта. Кнопка паузы в шапке отключает движение в кассе и центре управления. Сайт учитывает системную настройку уменьшения движения. После обрыва связи можно закрыть окно оплаты и нажать «Проверить бронь» в той же вкладке. Если оплата уже прошла, откроется выданный билет.
 
@@ -26,7 +34,7 @@ docker compose up -d
 docker-compose up -d
 ```
 
-Дождитесь первого успешного ответа `/ready`. Для автоматического ожидания есть `docker compose up -d --wait --wait-timeout 180`. При первом старте контейнер `init` создаёт случайный пароль в отдельном томе и завершает работу с кодом 0. Пароль вручную вводить не нужно. [Два последовательных запуска](evidence/checks/compose.txt)
+Дождитесь первого успешного ответа `/ready`. Для автоматического ожидания есть `docker compose up -d --wait --wait-timeout 180`. При первом старте контейнер `init` создаёт случайный пароль в отдельном томе и завершает работу с кодом 0. Пароль вручную вводить не нужно. [Два последовательных запуска исходной версии](evidence/checks/compose.txt)
 
 | Куда зайти после запуска | Что попробовать |
 |---|---|
@@ -49,7 +57,7 @@ curl -fsS http://127.0.0.1:8080/ready
 # {"status":"ready"}
 
 curl -fsS http://127.0.0.1:8080/api/events
-# {"events":[{"id":"neon","name":"NEON TIDE","available":96,"total":96},{"id":"orbit","name":"ORBIT","available":96,"total":96},{"id":"pulse","name":"PULSE","available":96,"total":96}]}
+# {"events":[{"id":"neon","name":"NEON TIDE","available":96,"total":96},{"id":"orbit","name":"ELDEN RING","available":96,"total":96},{"id":"pulse","name":"LADY GAGA","available":96,"total":96}]}
 ```
 
 Число `available` меняется после бронирования. Описание записи, повторной отправки и кодов ошибок есть в [контракте API](docs/api.md). Для сквозной проверки выполните `./scripts/smoke.sh` с Bash, curl и jq. Ожидается `PASS`. Сценарий очищает только скрытый тестовый зал `lab`.
@@ -79,9 +87,11 @@ flowchart LR
 
 ## Сборка и поставка
 
-[GitHub Actions](.github/workflows/ci.yml) проверяет изменения при push в `main`, при pull request в неё и при выпуске тега. Конвейер запускает `go vet`, тесты Go с детектором гонок и PostgreSQL, проверку типов TypeScript, npm audit, тесты правил Prometheus и Trivy. Затем он собирает и запускает Compose на временной машине, проверяет API, покупку в Chrome, отказ процесса и откат. [Пример сбоя](https://github.com/Azamat-1/ticket-drop/actions/runs/48900949612) и [исправление](https://github.com/Azamat-1/ticket-drop/actions/runs/48901364185) относятся к эксперименту с последним местом.
+[GitHub Actions](.github/workflows/ci.yml) проверяет изменения при push в `main`, при pull request в неё и при выпуске тега. Конвейер запускает `go vet`, тесты Go с детектором гонок и PostgreSQL, проверку типов TypeScript, npm audit, тесты правил Prometheus и Trivy. Затем он собирает и запускает Compose на временной машине, проверяет API, доставку журналов в Loki, покупку на каждый концерт в Chrome, отказ процесса и откат. [Пример сбоя](https://github.com/Azamat-1/ticket-drop/actions/runs/48900949612) и [исправление](https://github.com/Azamat-1/ticket-drop/actions/runs/48901364185) относятся к эксперименту с последним местом.
 
 Бинарные файлы для Linux amd64 и отчёты доступны в разделе Artifacts выбранного запуска 30 дней. Для тега `vMAJOR.MINOR.PATCH` CI также экспортирует образы, загружает сборки для amd64 и arm64 в GHCR, скачивает их по digest и на amd64 проверяет их совместную работу до присвоения тега версии. [Загрузка и проверка выпуска](docs/release.md) · [Ветки, слияние и совместимость](docs/engineering.md)
+
+[Проверки перед выпуском v1.2.0](evidence/v1.2.0/README.md) · [Скачать сборку](https://github.com/Azamat-1/ticket-drop/releases/tag/v1.2.0)
 
 ## Повторение проверок
 
@@ -90,6 +100,7 @@ flowchart LR
 | `docker compose build` | Две цели [Dockerfile](Dockerfile). Финальные образы на базе scratch работают от UID 65532 |
 | `./scripts/check.sh` | Формат и анализ Go, зависимости, Compose и правила Prometheus |
 | `./scripts/integration.sh` | Тесты с отдельной PostgreSQL и покрытие. Нужны Go 1.27, OpenSSL и C-компилятор для детектора гонок |
+| `./scripts/observability.sh` | Три цели Prometheus, 14 панелей Grafana, готовность Alertmanager и поиск запроса по его ID в Loki |
 | `./scripts/incident.sh` | Автооткат пробного маршрута и перезапуск API 01 на запущенном стенде |
 | `./scripts/outage.sh` | Короткое отключение общей БД и проверка оповещений. Во время опыта касса недоступна |
 | `python3 load/run.py` | [Пять профилей k6](docs/load.md). Закройте кассу и остановите другие генераторы запросов |
