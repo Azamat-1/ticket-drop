@@ -13,7 +13,7 @@ export function Poster({ show, select, locked }: { show: Show; locked: boolean; 
       <span className="genre">{show.style}</span>
       <div className="cover-info">
         <h1 tabIndex={-1}>{show.name}</h1>
-        <h3>{show.subtitle}</h3>
+        {show.subtitle && <h3>{show.subtitle}</h3>}
         <p><CalendarDays size={18} />Сб, {show.date} 2027 <i /> {show.time}</p>
         <p><MapPin size={18} />{venue}</p>
       </div>

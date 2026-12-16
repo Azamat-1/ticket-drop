@@ -4,7 +4,7 @@ export const shows = [
   { id: 'orbit', name: 'ELDEN RING', date: '8 мая', time: '19:00', style: 'Музыка из игр',
     subtitle: 'Симфонический оркестр', art: 'elden-ring', thumb: 'elden-ring-thumb' },
   { id: 'pulse', name: 'LADY GAGA', date: '22 мая', time: '20:00', style: 'Дарк-поп',
-    subtitle: 'The Witcher 4 × Jujutsu Kaisen', art: 'lady-gaga', thumb: 'lady-gaga-thumb' },
+    subtitle: null, art: 'lady-gaga', thumb: 'lady-gaga-thumb' },
 ] as const
 
 export type Show = typeof shows[number]
